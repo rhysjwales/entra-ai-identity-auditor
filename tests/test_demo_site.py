@@ -37,6 +37,13 @@ ALLOWED_EXTERNAL_PREFIXES = (
     "https://rhysj.wales",
 )
 
+ALLOWED_INTEGRATION_HREFS = frozenset(
+    {
+        "/work/",
+        "../ai-identity-risk-check/",
+    }
+)
+
 
 class _AssetAndLinkParser(HTMLParser):
     """Collect href/src attributes and element tags for strict static-site verification."""
@@ -44,11 +51,14 @@ class _AssetAndLinkParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.anchors: list[str] = []
+        self.anchor_links: list[tuple[str, str]] = []
         self.links: list[dict[str, str]] = []
         self.imgs: list[str] = []
         self.scripts: list[dict[str, str]] = []
         self.event_handlers: list[tuple[str, str]] = []
         self.csp_values: list[str] = []
+        self._active_anchor_href: str | None = None
+        self._active_anchor_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         lower_tag = tag.lower()
@@ -61,6 +71,8 @@ class _AssetAndLinkParser(HTMLParser):
             self.scripts.append(attr_map)
         elif lower_tag == "a" and "href" in attr_map:
             self.anchors.append(attr_map["href"])
+            self._active_anchor_href = attr_map["href"]
+            self._active_anchor_text = []
         elif lower_tag == "link":
             self.links.append(attr_map)
         elif lower_tag == "img" and "src" in attr_map:
@@ -70,6 +82,17 @@ class _AssetAndLinkParser(HTMLParser):
             and attr_map.get("http-equiv", "").lower() == "content-security-policy"
         ):
             self.csp_values.append(attr_map.get("content", ""))
+
+    def handle_data(self, data: str) -> None:
+        if self._active_anchor_href is not None:
+            self._active_anchor_text.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "a" and self._active_anchor_href is not None:
+            text = " ".join("".join(self._active_anchor_text).split())
+            self.anchor_links.append((self._active_anchor_href, text))
+            self._active_anchor_href = None
+            self._active_anchor_text = []
 
 
 @pytest.fixture(scope="module")
@@ -150,15 +173,20 @@ def test_html_pages_enforce_strict_csp_zero_js_and_zero_external_assets(
 
 
 def test_zero_em_or_en_dashes_in_all_generated_files(built_demo_site: Path) -> None:
+    forbidden_entities = ("&mdash;", "&ndash;", "&#8212;", "&#8211;", "&#x2014;", "&#x2013;")
     for path in sorted(built_demo_site.iterdir()):
         if not path.is_file():
             continue
         content = path.read_text(encoding="utf-8")
         assert "\u2014" not in content, f"Em dash (U+2014) found in {path.name}"
         assert "\u2013" not in content, f"En dash (U+2013) found in {path.name}"
+        lower_content = content.lower()
+        for entity in forbidden_entities:
+            assert entity not in lower_content, f"Dash entity '{entity}' found in {path.name}"
 
 
 def test_all_relative_links_resolve_to_generated_files(built_demo_site: Path) -> None:
+    site_root = built_demo_site.resolve()
     for html_name in ("index.html", "report.html", "diff.html"):
         html = (built_demo_site / html_name).read_text(encoding="utf-8")
         parser = _AssetAndLinkParser()
@@ -172,11 +200,56 @@ def test_all_relative_links_resolve_to_generated_files(built_demo_site: Path) ->
                     f"Disallowed external href in {html_name}: {href}"
                 )
                 continue
+            if html_name == "index.html" and href in ALLOWED_INTEGRATION_HREFS:
+                continue
+            assert href.startswith("./"), (
+                f"Internal link '{href}' in {html_name} must be strictly relative ('./...')"
+            )
             target_part = href.split("#", 1)[0].split("?", 1)[0]
             resolved = (built_demo_site / target_part).resolve()
+            assert resolved.parent == site_root, (
+                f"Relative href '{href}' in {html_name} escapes output directory"
+            )
             assert resolved.is_file(), (
                 f"Relative href '{href}' in {html_name} does not resolve to a generated file"
             )
+
+
+def test_index_site_integration_links(built_demo_site: Path) -> None:
+    index_html = (built_demo_site / "index.html").read_text(encoding="utf-8")
+    parser = _AssetAndLinkParser()
+    parser.feed(index_html)
+
+    # Top-bar root-relative back link to rhysj.wales /work/
+    work_links = [text for href, text in parser.anchor_links if href == "/work/"]
+    assert work_links, 'Missing top-bar link href="/work/" in index.html'
+    assert any("Back to rhysj.wales" in text for text in work_links), (
+        f'Expected "Back to rhysj.wales" text on href="/work/", got: {work_links}'
+    )
+    assert 'href="/work/">&larr; Back to rhysj.wales</a>' in index_html
+
+    # Parent-relative cross-link to companion AI & Identity Risk Check tool
+    cross_links = [
+        text for href, text in parser.anchor_links if href == "../ai-identity-risk-check/"
+    ]
+    assert cross_links, 'Missing cross-link href="../ai-identity-risk-check/" in index.html'
+    assert any("AI & Identity Risk Check" in text for text in cross_links), (
+        f'Expected "AI & Identity Risk Check" text on cross-link, got: {cross_links}'
+    )
+    assert (
+        'href="../ai-identity-risk-check/">Launch AI &amp; Identity Risk Check &rarr;</a>'
+        in index_html
+    )
+
+    # Footer links preserved
+    assert "https://rhysj.wales" in parser.anchors
+    assert "https://github.com/rhysjwales" in parser.anchors
+
+    # All same-folder artefact links present and resolving cleanly
+    for filename in EXPECTED_FILES:
+        rel_href = f"./{filename}"
+        assert rel_href in parser.anchors, f"Missing relative link '{rel_href}' in index.html"
+        assert (built_demo_site / filename).is_file()
 
 
 def test_index_metric_pills_and_content_match_real_engine_outputs(

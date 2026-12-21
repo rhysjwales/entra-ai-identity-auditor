@@ -108,6 +108,45 @@
       padding: 14px 0;
     }
 
+    .topbar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+      min-width: 0;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(15, 26, 46, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 11px;
+      white-space: nowrap;
+      max-width: 100%;
+      transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .back-link:hover,
+    .back-link:focus-visible {
+      color: #a7f3d0;
+      border-color: var(--good-border);
+      background: var(--good-bg);
+      text-decoration: none;
+    }
+
+    .topbar-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
     .brand {
       display: inline-flex;
       align-items: center;
@@ -399,6 +438,62 @@
       border: 1px solid rgba(52, 211, 153, 0.35);
       border-radius: 999px;
       padding: 3px 10px;
+    }
+
+    /* Companion Browser Tool Cross-Link Card */
+    .companion-card {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.11), rgba(15, 26, 46, 0.96) 54%, rgba(16, 185, 129, 0.1));
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px 24px;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+    }
+
+    .companion-body {
+      min-width: 0;
+    }
+
+    .companion-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #bae6fd;
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 999px;
+      padding: 3px 10px;
+      margin-bottom: 10px;
+    }
+
+    .companion-card h2 {
+      margin: 0 0 6px;
+      font-size: 1.12rem;
+      color: #ffffff;
+    }
+
+    .companion-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-soft);
+      max-width: 68ch;
+    }
+
+    .companion-action {
+      flex-shrink: 0;
+    }
+
+    .companion-action .btn {
+      white-space: normal;
+      text-align: center;
     }
 
     /* Section Headers */
@@ -1136,7 +1231,8 @@
       .showcase-grid,
       .gov-grid,
       .quickstart-grid,
-      .ledger-cards {
+      .ledger-cards,
+      .companion-card {
         grid-template-columns: 1fr;
       }
 
@@ -1163,8 +1259,21 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
+      .topbar-left {
+        width: 100%;
+        gap: 8px 12px;
+      }
+
+      .topbar-divider {
+        display: none;
+      }
+
       .callout {
         grid-template-columns: 1fr;
+        padding: 18px;
+      }
+
+      .companion-card {
         padding: 18px;
       }
 
@@ -1192,18 +1301,22 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="./index.html">
-        <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-          <rect width="32" height="32" rx="8" fill="#0f1a2e" stroke="#38bdf8" stroke-width="1.5"/>
-          <path d="M16 5L25 9V16.2C25 21.4 21.1 25.5 16 27C10.9 25.5 7 21.4 7 16.2V9L16 5Z" fill="#0c2640" stroke="#38bdf8" stroke-width="1.6"/>
-          <circle cx="16" cy="12.5" r="2.1" fill="#34d399"/>
-          <circle cx="11.8" cy="19" r="1.8" fill="#38bdf8"/>
-          <circle cx="20.2" cy="19" r="1.8" fill="#38bdf8"/>
-          <path d="M16 14.6L12.8 17.6M16 14.6L19.2 17.6M13.6 19H18.4" stroke="#93c5fd" stroke-width="1.3" stroke-linecap="round"/>
-        </svg>
-        <span>entra-ai-audit</span>
-        <span class="version-chip">v{{ report.tool_version }}</span>
-      </a>
+      <div class="topbar-left">
+        <a class="back-link" href="/work/">&larr; Back to rhysj.wales</a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <a class="brand" href="./index.html">
+          <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect width="32" height="32" rx="8" fill="#0f1a2e" stroke="#38bdf8" stroke-width="1.5"/>
+            <path d="M16 5L25 9V16.2C25 21.4 21.1 25.5 16 27C10.9 25.5 7 21.4 7 16.2V9L16 5Z" fill="#0c2640" stroke="#38bdf8" stroke-width="1.6"/>
+            <circle cx="16" cy="12.5" r="2.1" fill="#34d399"/>
+            <circle cx="11.8" cy="19" r="1.8" fill="#38bdf8"/>
+            <circle cx="20.2" cy="19" r="1.8" fill="#38bdf8"/>
+            <path d="M16 14.6L12.8 17.6M16 14.6L19.2 17.6M13.6 19H18.4" stroke="#93c5fd" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <span>entra-ai-audit</span>
+          <span class="version-chip">v{{ report.tool_version }}</span>
+        </a>
+      </div>
       <nav class="top-nav" aria-label="Primary navigation">
         <a href="#showcase">Live Demo Reports</a>
         <a href="#evidence">Code &amp; Ledger</a>
@@ -1290,6 +1403,21 @@
             <span class="trust-chip">Strict CSP Enforced</span>
             <span class="trust-chip">Synthetic .example Data Only</span>
           </div>
+        </div>
+      </section>
+
+      <!-- Companion Browser Tool Cross-Link -->
+      <section class="companion-card" aria-label="AI and Identity Risk Check companion tool">
+        <div class="companion-body">
+          <span class="companion-kicker">Companion Browser Tool</span>
+          <h2>Inspect OAuth Exports or Sanitise UK PII Locally</h2>
+          <p>
+            Want to inspect a local OAuth export or sanitise UK PII directly in your browser?
+            Open the standalone, zero-upload utility on rhysj.wales.
+          </p>
+        </div>
+        <div class="companion-action">
+          <a class="btn btn-primary" href="../ai-identity-risk-check/">Launch AI &amp; Identity Risk Check &rarr;</a>
         </div>
       </section>
 
