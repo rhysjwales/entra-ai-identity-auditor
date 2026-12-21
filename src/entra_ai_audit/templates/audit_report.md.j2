@@ -1,0 +1,99 @@
+# Entra AI Identity Threat Audit Report: {{ report.tenant_display_name }}
+
+- **Tenant ID**: `{{ report.tenant_id }}`
+- **Primary Domain**: `{{ report.primary_domain }}`
+- **Evaluated As-Of (UTC)**: `{{ report.as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}`
+- **Source Mode**: `{{ report.source_mode }}`
+- **Auditor Version**: `v{{ report.tool_version }}`
+
+## Executive Risk Summary
+
+| Metric | Value |
+| --- | --- |
+| **Tenant Risk Score** | **{{ report.risk_summary.risk_score }} / 100** |
+| **Grade & Posture** | **Grade {{ report.risk_summary.grade }} ({{ report.risk_summary.posture_rating }})** |
+| **Recommended Action Window** | {{ report.risk_summary.recommended_action_window }} |
+| **Total Findings** | {{ report.risk_summary.total_findings }} (CRITICAL: {{ report.risk_summary.severity_counts["CRITICAL"] }}, HIGH: {{ report.risk_summary.severity_counts["HIGH"] }}, MEDIUM: {{ report.risk_summary.severity_counts["MEDIUM"] }}, LOW: {{ report.risk_summary.severity_counts["LOW"] }}) |
+
+### Category Exposure Breakdown
+
+| Risk Category | Capped Score | Cap | Raw Points | Findings |
+| --- | --- | --- | --- | --- |
+{% for cat in report.risk_summary.category_scores %}
+| {{ cat.category.value }} | {{ cat.capped_score }} | {{ cat.cap }} | {{ cat.raw_score }} | {{ cat.finding_count }} |
+{% endfor %}
+
+### Tenant Identity Inventory
+
+- Human Users: {{ report.inventory.users }}
+- Service Principals: {{ report.inventory.service_principals }}
+- Managed Identities: {{ report.inventory.managed_identities }}
+- AI Agent Blueprints: {{ report.inventory.agent_blueprints }}
+- OAuth2 Permission Grants: {{ report.inventory.oauth2_permission_grants }}
+- App Role Assignments: {{ report.inventory.app_role_assignments }}
+
+## Attack-Path & Blast-Radius Overview
+
+{% if mermaid_lines %}
+```mermaid
+flowchart LR
+{% for line in mermaid_lines %}
+{{ line }}
+{% endfor %}
+```
+
+### Plain-Text Attack Paths
+
+{% for f in report.findings %}{% if f.attack_path %}
+- **[{{ f.rule_id }}]** `{{ f.attack_path | join(" -> ") }}`
+{% endif %}{% endfor %}
+{% else %}
+No transitive escalation or high-privilege attack paths were detected.
+{% endif %}
+
+## Detailed Findings
+
+{% if report.findings %}
+{% for sev_label, items in grouped_findings %}{% if items %}
+### {{ sev_label }} ({{ items | length }})
+
+{% for f in items %}
+<details>
+<summary><strong>[{{ f.severity.value }}] {{ f.rule_id }} - {{ f.title }}</strong> ({{ f.subject_name }})</summary>
+
+- **Finding ID**: `{{ f.finding_id }}`
+- **Subject**: {{ f.subject_name }} (`{{ f.subject_type.value }}`, `{{ f.subject_id }}`)
+- **Category**: {{ f.category.value }}
+- **Remediation Reference**: `{{ f.remediation_id }}`
+- **Summary**: {{ f.summary }}
+{% if f.attack_path %}- **Attack Path**: `{{ f.attack_path | join(" -> ") }}`
+{% endif %}- **Control Mappings**:
+{% for m in f.control_mappings %}  - {{ m.framework }}: {{ m.control_id }} ({{ m.control_name }})
+{% endfor %}
+```json
+{{ f.evidence | pretty_json }}
+```
+
+</details>
+
+{% endfor %}
+{% endif %}{% endfor %}
+{% else %}
+No findings were detected for this tenant snapshot.
+{% endif %}
+
+## Governance & Compliance Mapping Matrix
+
+{% if compliance_rows %}
+| Rule | Severity | Findings | OWASP Top 10 for Agentic Applications for 2026 | NIST NCCoE AI Agent Identity (Concept Paper Feb 2026) | UK Cyber Essentials (v3.3 / Danzell) |
+| --- | --- | --- | --- | --- | --- |
+{% for row in compliance_rows %}
+| `{{ row.rule_id }}` {{ row.title }} | {{ row.severity }} | {{ row.count }} | {{ row.owasp }} | {{ row.nist }} | {{ row.cyber_essentials }} |
+{% endfor %}
+{% else %}
+No governance violations detected.
+{% endif %}
+
+> **Standards Note**: {{ report.standards_note }}
+>
+> **UK Cyber Essentials Cloud Scope**: {{ cyber_essentials_cloud_note }}

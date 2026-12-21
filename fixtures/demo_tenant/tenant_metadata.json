@@ -1,0 +1,8 @@
+{
+  "tenant_id": "11111111-2222-4333-8444-555555555555",
+  "tenant_display_name": "Severn Valley Logistics Ltd",
+  "primary_domain": "severnvalleylogistics.example",
+  "as_of_date": "2026-06-15T00:00:00Z",
+  "source_mode": "demo",
+  "schema_version": "1.0.0"
+}

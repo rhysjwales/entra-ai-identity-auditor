@@ -1,0 +1,66 @@
+[
+  {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "user_principal_name": "admin.ops@severnvalleylogistics.example",
+    "display_name": "Operations Global Admin",
+    "account_enabled": true,
+    "is_privileged": true,
+    "directory_roles": [
+      "Global Administrator"
+    ],
+    "mfa_registered": true,
+    "fido2_registered": true,
+    "department": "IT Operations",
+    "last_sign_in_date_time": "2026-06-14T16:30:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000002",
+    "user_principal_name": "admin.security@severnvalleylogistics.example",
+    "display_name": "Security Administrator",
+    "account_enabled": true,
+    "is_privileged": true,
+    "directory_roles": [
+      "Security Administrator"
+    ],
+    "mfa_registered": true,
+    "fido2_registered": true,
+    "department": "Information Security",
+    "last_sign_in_date_time": "2026-06-14T15:15:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000003",
+    "user_principal_name": "manager.finance@severnvalleylogistics.example",
+    "display_name": "Finance Operations Manager",
+    "account_enabled": true,
+    "is_privileged": false,
+    "directory_roles": [],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "Finance",
+    "last_sign_in_date_time": "2026-06-14T14:00:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000004",
+    "user_principal_name": "analyst.ops@severnvalleylogistics.example",
+    "display_name": "Operations Analyst",
+    "account_enabled": true,
+    "is_privileged": false,
+    "directory_roles": [],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "Logistics Operations",
+    "last_sign_in_date_time": "2026-06-14T11:45:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000005",
+    "user_principal_name": "former.admin@severnvalleylogistics.example",
+    "display_name": "Former IT Administrator",
+    "account_enabled": false,
+    "is_privileged": false,
+    "directory_roles": [],
+    "mfa_registered": false,
+    "fido2_registered": false,
+    "department": "IT Operations",
+    "last_sign_in_date_time": "2025-09-30T17:00:00Z"
+  }
+]

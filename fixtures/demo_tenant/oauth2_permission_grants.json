@@ -1,0 +1,26 @@
+[
+  {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "client_id": "20000000-0000-4000-8000-000000000003",
+    "consent_type": "AllPrincipals",
+    "principal_id": null,
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "scope": "Mail.ReadWrite Files.Read.All Directory.Read.All"
+  },
+  {
+    "id": "50000000-0000-4000-8000-000000000002",
+    "client_id": "40000000-0000-4000-8000-000000000003",
+    "consent_type": "AllPrincipals",
+    "principal_id": null,
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "scope": "Mail.Read Files.Read.All"
+  },
+  {
+    "id": "50000000-0000-4000-8000-000000000003",
+    "client_id": "40000000-0000-4000-8000-000000000004",
+    "consent_type": "Principal",
+    "principal_id": "10000000-0000-4000-8000-000000000004",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "scope": "User.Read"
+  }
+]

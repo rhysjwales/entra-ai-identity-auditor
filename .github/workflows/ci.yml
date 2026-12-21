@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint and format check (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Static type check (mypy)
+        run: mypy src
+
+      - name: Run test suite
+        run: pytest --cov=entra_ai_audit --cov-report=term-missing
+
+      - name: Run offline demo smoke test
+        run: |
+          entra-ai-audit --demo --out ./ci-demo-out
+          test -f ./ci-demo-out/report.html
+          test -f ./ci-demo-out/report.md
+          test -f ./ci-demo-out/findings.json

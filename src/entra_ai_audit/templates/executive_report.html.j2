@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="{{ csp_content | safe }}">
+  <title>Entra AI Identity Executive Evidence Report - {{ report.tenant_display_name }}</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #1d4ed8;
+      --sev-critical: #b91c1c;
+      --sev-critical-bg: #fef2f2;
+      --sev-high: #c2410c;
+      --sev-high-bg: #fff7ed;
+      --sev-medium: #a16207;
+      --sev-medium-bg: #fefce8;
+      --sev-low: #1d4ed8;
+      --sev-low-bg: #eff6ff;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #60a5fa;
+        --sev-critical: #f87171;
+        --sev-critical-bg: #450a0a;
+        --sev-high: #fb923c;
+        --sev-high-bg: #431407;
+        --sev-medium: #facc15;
+        --sev-medium-bg: #422006;
+        --sev-low: #60a5fa;
+        --sev-low-bg: #172554;
+        --code-bg: #020617;
+        --code-text: #e2e8f0;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 5px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+
+    .banner h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      letter-spacing: -0.01em;
+    }
+
+    .banner .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 16px;
+      font-size: 0.85rem;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .meta-item strong {
+      display: block;
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      break-inside: avoid;
+    }
+
+    .card h2, .section-card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+    }
+
+    .gauge-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .action-window {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .sev-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    .sev-pill {
+      border-radius: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+    }
+
+    .sev-pill .count {
+      font-size: 1.45rem;
+      font-weight: 700;
+      display: block;
+      line-height: 1.1;
+    }
+
+    .sev-pill .label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .pill-CRITICAL { background: var(--sev-critical-bg); color: var(--sev-critical); border-color: var(--sev-critical); }
+    .pill-HIGH { background: var(--sev-high-bg); color: var(--sev-high); border-color: var(--sev-high); }
+    .pill-MEDIUM { background: var(--sev-medium-bg); color: var(--sev-medium); border-color: var(--sev-medium); }
+    .pill-LOW { background: var(--sev-low-bg); color: var(--sev-low); border-color: var(--sev-low); }
+
+    .cat-row {
+      margin-bottom: 11px;
+    }
+
+    .cat-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      margin-bottom: 4px;
+    }
+
+    .bar-track {
+      height: 9px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .inv-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 0.88rem;
+    }
+
+    .inv-list li {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .inv-list li:last-child { border-bottom: none; }
+
+    .svg-container {
+      width: 100%;
+      overflow-x: auto;
+      padding: 6px 0;
+    }
+
+    /* CSS-only severity filters (zero JavaScript) */
+    .sev-radio {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-chip {
+      cursor: pointer;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 0.83rem;
+      user-select: none;
+    }
+
+    #sev-all:checked ~ .filter-bar label[for="sev-all"],
+    #sev-critical:checked ~ .filter-bar label[for="sev-critical"],
+    #sev-high:checked ~ .filter-bar label[for="sev-high"],
+    #sev-medium:checked ~ .filter-bar label[for="sev-medium"],
+    #sev-low:checked ~ .filter-bar label[for="sev-low"] {
+      outline: 2px solid var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    #sev-critical:checked ~ .findings-list .finding-card:not([data-severity="CRITICAL"]),
+    #sev-high:checked ~ .findings-list .finding-card:not([data-severity="HIGH"]),
+    #sev-medium:checked ~ .findings-list .finding-card:not([data-severity="MEDIUM"]),
+    #sev-low:checked ~ .findings-list .finding-card:not([data-severity="LOW"]) {
+      display: none;
+    }
+
+    .finding-card {
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      background: var(--surface-alt);
+      break-inside: avoid;
+    }
+
+    .finding-card[data-severity="CRITICAL"] { border-left-color: var(--sev-critical); }
+    .finding-card[data-severity="HIGH"] { border-left-color: var(--sev-high); }
+    .finding-card[data-severity="MEDIUM"] { border-left-color: var(--sev-medium); }
+    .finding-card[data-severity="LOW"] { border-left-color: var(--sev-low); }
+
+    .finding-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-CRITICAL { background: var(--sev-critical); color: #ffffff; }
+    .badge-HIGH { background: var(--sev-high); color: #ffffff; }
+    .badge-MEDIUM { background: var(--sev-medium); color: #ffffff; }
+    .badge-LOW { background: var(--sev-low); color: #ffffff; }
+
+    .rule-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .finding-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+
+    .finding-meta {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .finding-summary {
+      margin: 0 0 10px;
+      font-size: 0.9rem;
+    }
+
+    .attack-breadcrumb {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .details-body {
+      margin-top: 10px;
+      font-size: 0.84rem;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0 10px;
+    }
+
+    .tag {
+      font-size: 0.76rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    pre {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-size: 0.78rem;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      margin-top: 8px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    .note-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border-left: 4px solid var(--accent);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 24px;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        color: #000000;
+        padding: 0;
+      }
+      .filter-bar, .sev-radio { display: none !important; }
+      .finding-card { display: block !important; background: #ffffff; border-color: #94a3b8; }
+      .card, .section-card, .banner { background: #ffffff; border-color: #94a3b8; box-shadow: none; }
+      pre { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="banner">
+      <h1>Entra AI Identity Threat Auditor: Executive Evidence Report</h1>
+      <p class="subtitle">Offline deterministic assessment of AI agent blueprints, service principals, managed identities, and non-human identity attack paths.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><strong>Tenant</strong>{{ report.tenant_display_name }}</div>
+        <div class="meta-item"><strong>Tenant ID</strong>{{ report.tenant_id }}</div>
+        <div class="meta-item"><strong>Primary Domain</strong>{{ report.primary_domain }}</div>
+        <div class="meta-item"><strong>Evaluated As-Of (UTC)</strong>{{ report.as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</div>
+        <div class="meta-item"><strong>Source Mode</strong>{{ report.source_mode }}</div>
+        <div class="meta-item"><strong>Auditor Version</strong>v{{ report.tool_version }}</div>
+      </div>
+    </header>
+
+    <section class="summary-strip" aria-label="Executive Summary">
+      <div class="card gauge-wrap">
+        <h2>Tenant Risk Score</h2>
+        {{ risk_gauge_svg | safe }}
+        <p class="action-window">{{ report.risk_summary.recommended_action_window }}</p>
+      </div>
+
+      <div class="card">
+        <h2>Severity Breakdown ({{ report.risk_summary.total_findings }} Findings)</h2>
+        <div class="sev-pills">
+          <div class="sev-pill pill-CRITICAL">
+            <span class="count">{{ report.risk_summary.severity_counts["CRITICAL"] }}</span>
+            <span class="label">Critical</span>
+          </div>
+          <div class="sev-pill pill-HIGH">
+            <span class="count">{{ report.risk_summary.severity_counts["HIGH"] }}</span>
+            <span class="label">High</span>
+          </div>
+          <div class="sev-pill pill-MEDIUM">
+            <span class="count">{{ report.risk_summary.severity_counts["MEDIUM"] }}</span>
+            <span class="label">Medium</span>
+          </div>
+          <div class="sev-pill pill-LOW">
+            <span class="count">{{ report.risk_summary.severity_counts["LOW"] }}</span>
+            <span class="label">Low</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Category Exposure (Capped)</h2>
+        {% for cat in report.risk_summary.category_scores %}
+        {% set pct = ((cat.capped_score / cat.cap) * 100) | round(0) | int %}
+        <div class="cat-row">
+          <div class="cat-head">
+            <span>{{ cat.category.value }}</span>
+            <strong>{{ cat.capped_score }} / {{ cat.cap }}</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ pct }}%;"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="card">
+        <h2>Tenant Identity Inventory</h2>
+        <ul class="inv-list">
+          <li><span>Human Users</span><strong>{{ report.inventory.users }}</strong></li>
+          <li><span>Service Principals</span><strong>{{ report.inventory.service_principals }}</strong></li>
+          <li><span>Managed Identities</span><strong>{{ report.inventory.managed_identities }}</strong></li>
+          <li><span>AI Agent Blueprints</span><strong>{{ report.inventory.agent_blueprints }}</strong></li>
+          <li><span>OAuth2 Permission Grants</span><strong>{{ report.inventory.oauth2_permission_grants }}</strong></li>
+          <li><span>App Role Assignments</span><strong>{{ report.inventory.app_role_assignments }}</strong></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section-card" aria-label="Attack-Path and Blast-Radius Graph">
+      <h2>Attack-Path &amp; Blast-Radius Graph</h2>
+      <div class="svg-container">
+        {{ attack_path_svg | safe }}
+      </div>
+    </section>
+
+    <section class="section-card" aria-label="Findings Explorer">
+      <h2>Findings Explorer</h2>
+      {% if report.findings %}
+      <input class="sev-radio" type="radio" name="sev-filter" id="sev-all" checked>
+      <input class="sev-radio" type="radio" name="sev-filter" id="sev-critical">
+      <input class="sev-radio" type="radio" name="sev-filter" id="sev-high">
+      <input class="sev-radio" type="radio" name="sev-filter" id="sev-medium">
+      <input class="sev-radio" type="radio" name="sev-filter" id="sev-low">
+
+      <div class="filter-bar" role="group" aria-label="Filter findings by severity">
+        <label class="filter-chip" for="sev-all">All ({{ report.risk_summary.total_findings }})</label>
+        <label class="filter-chip" for="sev-critical">Critical ({{ report.risk_summary.severity_counts["CRITICAL"] }})</label>
+        <label class="filter-chip" for="sev-high">High ({{ report.risk_summary.severity_counts["HIGH"] }})</label>
+        <label class="filter-chip" for="sev-medium">Medium ({{ report.risk_summary.severity_counts["MEDIUM"] }})</label>
+        <label class="filter-chip" for="sev-low">Low ({{ report.risk_summary.severity_counts["LOW"] }})</label>
+      </div>
+
+      <div class="findings-list">
+        {% for f in report.findings %}
+        <article class="finding-card" data-severity="{{ f.severity.value }}">
+          <div class="finding-head">
+            <span class="badge badge-{{ f.severity.value }}">{{ f.severity.value }}</span>
+            <span class="rule-code">{{ f.rule_id }}</span>
+            <span class="finding-title">{{ f.title }}</span>
+          </div>
+          <div class="finding-meta">
+            Subject: <strong>{{ f.subject_name }}</strong> ({{ f.subject_type.value }}, <code>{{ f.subject_id }}</code>) |
+            Category: {{ f.category.value }} |
+            Finding ID: <code>{{ f.finding_id }}</code> |
+            Remediation: <code>{{ f.remediation_id }}</code>
+          </div>
+          <p class="finding-summary">{{ f.summary }}</p>
+          {% if f.attack_path %}
+          <div class="attack-breadcrumb">Path: {{ f.attack_path | join(" -> ") }}</div>
+          {% endif %}
+          <details>
+            <summary>Inspect Evidence &amp; Governance Control Mappings</summary>
+            <div class="details-body">
+              <strong>Control Mappings:</strong>
+              <div class="tag-list">
+                {% for m in f.control_mappings %}
+                <span class="tag">{{ m.framework }}: {{ m.control_id }} ({{ m.control_name }})</span>
+                {% endfor %}
+              </div>
+              <strong>Structured Evidence:</strong>
+              <pre>{{ f.evidence | pretty_json }}</pre>
+            </div>
+          </details>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p>No threat findings were detected for this tenant snapshot.</p>
+      {% endif %}
+    </section>
+
+    <section class="section-card" aria-label="Governance and Compliance Mapping Matrix">
+      <h2>Governance &amp; Compliance Mapping Matrix</h2>
+      {% if compliance_rows %}
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Count</th>
+            <th>OWASP Top 10 for Agentic Applications for 2026</th>
+            <th>NIST NCCoE AI Agent Identity (Concept Paper Feb 2026)</th>
+            <th>UK Cyber Essentials (v3.3 / Danzell)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in compliance_rows %}
+          <tr>
+            <td><strong>{{ row.rule_id }}</strong><br>{{ row.title }}</td>
+            <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
+            <td>{{ row.count }}</td>
+            <td>{{ row.owasp }}</td>
+            <td>{{ row.nist }}</td>
+            <td>{{ row.cyber_essentials }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No rules triggered; all governance checks passed cleanly.</p>
+      {% endif %}
+      <div class="note-box">
+        <strong>Standards Note:</strong> {{ report.standards_note }}<br>
+        <strong>UK Cyber Essentials Cloud Scope:</strong> {{ cyber_essentials_cloud_note }}
+      </div>
+    </section>
+
+    <section class="section-card" aria-label="Remediation Priority Roadmap">
+      <h2>Remediation Priority Roadmap</h2>
+      {% if compliance_rows %}
+      <table>
+        <thead>
+          <tr>
+            <th>Priority</th>
+            <th>Rule</th>
+            <th>Remediation Ref</th>
+            <th>Affected Count</th>
+            <th>Recommended Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in compliance_rows %}
+          <tr>
+            <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
+            <td><code>{{ row.rule_id }}</code></td>
+            <td><code>{{ row.remediation_id }}</code></td>
+            <td>{{ row.count }}</td>
+            <td>{{ row.title }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p>No remediation actions required.</p>
+      {% endif %}
+    </section>
+
+    <footer>
+      Generated offline by Entra AI Identity Threat Auditor v{{ report.tool_version }} | Zero JavaScript | Strict CSP Enforced
+    </footer>
+  </div>
+</body>
+</html>

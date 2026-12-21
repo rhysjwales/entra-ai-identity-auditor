@@ -1,0 +1,47 @@
+[
+  {
+    "id": "60000000-0000-4000-8000-000000000001",
+    "principal_id": "20000000-0000-4000-8000-000000000002",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "9e3f62cf-ca93-4989-b6ce-bf83c28f9fe8",
+    "app_role_value": "RoleManagement.ReadWrite.Directory",
+    "created_date_time": "2025-01-16T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000002",
+    "principal_id": "20000000-0000-4000-8000-000000000002",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "e2a3a72e-5f79-4c64-b1b1-878b674786c9",
+    "app_role_value": "Mail.ReadWrite",
+    "created_date_time": "2025-01-16T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000003",
+    "principal_id": "20000000-0000-4000-8000-000000000004",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "19dbc75e-c2e2-444c-a770-ec69d8559fc7",
+    "app_role_value": "Directory.ReadWrite.All",
+    "created_date_time": "2023-05-02T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000004",
+    "principal_id": "20000000-0000-4000-8000-000000000005",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2025-03-02T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000005",
+    "principal_id": "30000000-0000-4000-8000-000000000001",
+    "principal_type": "ManagedIdentity",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "1bfefb4e-e0b5-418b-a88f-73c46d2cc8e9",
+    "app_role_value": "Application.ReadWrite.All",
+    "created_date_time": "2025-04-13T00:00:00Z"
+  }
+]
