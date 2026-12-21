@@ -25,6 +25,10 @@ class TenantMetadata(BaseModel):
     as_of_date: datetime
     source_mode: str = Field(default="offline_snapshot")
     schema_version: str = Field(default="1.0.0")
+    sign_in_telemetry_available: bool = Field(default=True)
+    entra_p2_enabled: bool | None = Field(default=None)
+    workload_id_premium_enabled: bool | None = Field(default=None)
+    collection_status: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("as_of_date")
     @classmethod

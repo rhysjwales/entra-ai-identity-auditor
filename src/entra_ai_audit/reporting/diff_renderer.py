@@ -13,8 +13,10 @@ from entra_ai_audit.reporting.csv_renderer import (
     _format_cyber_essentials,
     _format_nist,
     _format_owasp,
+    sanitise_csv_cell,
 )
 from entra_ai_audit.reporting.html_renderer import STRICT_CSP_CONTENT, TEMPLATES_DIR
+from entra_ai_audit.reporting.markdown_renderer import html_escape, md_table_escape
 from entra_ai_audit.reporting.svg_graph import render_risk_gauge_svg
 
 DIFF_CSV_COLUMNS: tuple[str, ...] = ("diff_status", *CSV_COLUMNS)
@@ -41,6 +43,8 @@ def render_diff_markdown(diff_report: DiffReport) -> str:
         trim_blocks=True,
         lstrip_blocks=True,
     )
+    env.filters["html_escape"] = html_escape
+    env.filters["md_table_escape"] = md_table_escape
     template = env.get_template("diff_report.md.j2")
     severities = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
     return template.render(
@@ -127,21 +131,20 @@ def render_diff_csv(diff_report: DiffReport) -> str:
     )
     for status, findings in groups:
         for finding in findings:
-            writer.writerow(
-                {
-                    "diff_status": status,
-                    "finding_id": finding.finding_id,
-                    "rule_id": finding.rule_id,
-                    "severity": finding.severity.value,
-                    "title": finding.title,
-                    "subject_name": finding.subject_name,
-                    "subject_type": finding.subject_type.value,
-                    "owasp_agentic": _format_owasp(finding),
-                    "nist_nccoe": _format_nist(finding),
-                    "cyber_essentials": _format_cyber_essentials(finding),
-                    "remediation_id": finding.remediation_id,
-                }
-            )
+            raw_row = {
+                "diff_status": status,
+                "finding_id": finding.finding_id,
+                "rule_id": finding.rule_id,
+                "severity": finding.severity.value,
+                "title": finding.title,
+                "subject_name": finding.subject_name,
+                "subject_type": finding.subject_type.value,
+                "owasp_agentic": _format_owasp(finding),
+                "nist_nccoe": _format_nist(finding),
+                "cyber_essentials": _format_cyber_essentials(finding),
+                "remediation_id": finding.remediation_id,
+            }
+            writer.writerow({k: sanitise_csv_cell(v) for k, v in raw_row.items()})
     return buf.getvalue()
 
 

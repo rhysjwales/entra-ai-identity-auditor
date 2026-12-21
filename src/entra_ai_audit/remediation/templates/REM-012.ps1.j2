@@ -15,6 +15,10 @@
     [ValidateRange(1, 180)]
     [int]$OverlapLifetimeDays = 90,
 
+    [string]$KeyVaultName,
+
+    [string]$KeyVaultSecretName,
+
 {% endblock %}
 {% block body %}
 $ExpiringKeyIds = @(
@@ -46,6 +50,39 @@ $passwordSpec = @{
 Write-Host 'Preferred migration: replace client secrets with a short-lived certificate or Workload Identity Federation.'
 if ($PSCmdlet.ShouldProcess("Application '$($app.DisplayName)' ($ApplicationObjectId)", "Stage short-lived overlap credential expiring $($endDate.ToString('yyyy-MM-dd'))")) {
     $created = Add-MgApplicationPassword -ApplicationId $ApplicationObjectId -PasswordCredential $passwordSpec
-    Write-Host "Staged overlap credential KeyId=$($created.KeyId) expiring $($created.EndDateTime). Store value directly in Azure Key Vault (never log secret text)."
+    $secretText = $created.SecretText
+    $secureSecret = $null
+    try {
+        if ([string]::IsNullOrEmpty($secretText)) {
+            throw 'Entra ID did not return SecretText for the newly staged overlap credential. Verify credential creation before proceeding.'
+        }
+        Write-Host "Staged overlap credential KeyId=$($created.KeyId) expiring $($created.EndDateTime)."
+        Write-Warning 'IMPORTANT: Microsoft Entra ID returns SecretText ONLY ONCE. Store it immediately in Azure Key Vault or your organisation''s approved password manager. Do NOT write SecretText to disk, log files, chat, or shell transcripts.'
+        $secureSecret = ConvertTo-SecureString -String $secretText -AsPlainText -Force
+        if (-not [string]::IsNullOrWhiteSpace($KeyVaultName)) {
+            $kvSecretName = if ([string]::IsNullOrWhiteSpace($KeyVaultSecretName)) {
+                "entra-app-$($app.AppId)-$($created.KeyId)"
+            } else {
+                $KeyVaultSecretName
+            }
+            Set-AzKeyVaultSecret -VaultName $KeyVaultName -Name $kvSecretName -SecretValue $secureSecret | Out-Null
+            Write-Host "Stored overlap secret directly in Azure Key Vault '$KeyVaultName' as '$kvSecretName' without echoing plaintext."
+        } else {
+            Write-Host 'No -KeyVaultName supplied. Returning a SecureString object on the pipeline so you can transfer it directly into Azure Key Vault or your organisation''s approved password manager without writing to disk or logs.'
+            [PSCustomObject]@{
+                ApplicationObjectId = $ApplicationObjectId
+                KeyId               = $created.KeyId
+                EndDateTime         = $created.EndDateTime
+                SecretValue         = $secureSecret
+            }
+        }
+    } finally {
+        $secretText = $null
+        $secureSecret = $null
+        if ($null -ne $created) {
+            $created.SecretText = $null
+        }
+        Remove-Variable -Name secretText, secureSecret, created -ErrorAction SilentlyContinue
+    }
 }
 {% endblock %}

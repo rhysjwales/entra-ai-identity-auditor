@@ -463,3 +463,265 @@ def test_collect_snapshot_beta_degradation_and_offline_round_trip(tmp_path: Path
     assert cli_findings["risk_summary"]["risk_score"] == live_report.risk_summary.risk_score
     triggered_rules = {f["rule_id"] for f in cli_findings["findings"]}
     assert {"NHI-002", "NHI-003", "NHI-004", "NHI-008", "NHI-011"}.issubset(triggered_rules)
+
+
+@pytest.mark.parametrize(
+    "allowed_scope",
+    [
+        "Group.Read.All",
+        "GroupMember.Read.All",
+        "RoleManagement.Read.Directory",
+        "RoleManagement.Read.All",
+        "RoleManagementPolicy.Read.Directory",
+        "Policy.Read.All",
+        "Policy.Read.AuthenticationMethod",
+        "UserAuthenticationMethod.Read.All",
+        "PrivilegedAccess.Read.AzureADGroup",
+        "PrivilegedEligibilitySchedule.Read.AzureADGroup",
+        "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+        "Organization.Read.All",
+        "Application.Read.All",
+        "Directory.Read.All",
+        "AuditLog.Read.All",
+        "DelegatedPermissionGrant.Read.All",
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "User.Read",
+        "group.read.all",
+        "ROLEMANAGEMENT.READ.DIRECTORY",
+        "https://graph.microsoft.com/Group.Read.All",
+        "HTTPS://GRAPH.MICROSOFT.COM/RoleManagement.Read.Directory",
+    ],
+)
+def test_strict_allowlist_permits_approved_readonly_scopes(allowed_scope: str) -> None:
+    assert not is_write_or_broad_scope(allowed_scope)
+
+
+@pytest.mark.parametrize(
+    "disallowed_scope",
+    [
+        "User.EnableDisableAccount.All",
+        "User.RevokeSessions.All",
+        "Mail.Send",
+        "BitlockerKey.Read.All",
+        "DeviceLocalCredential.Read.All",
+        "Application.ReadWrite.All",
+        "RoleManagement.ReadWrite.Directory",
+        "Directory.ReadWrite.All",
+        "User.Write.All",
+        "Group.Create",
+        "Directory.AccessAsUser.All",
+        "Mail.Read",
+        "Custom.Unapproved.Read",
+        "https://graph.microsoft.com/User.EnableDisableAccount.All",
+        "https://graph.microsoft.com/BitlockerKey.Read.All",
+    ],
+)
+def test_strict_allowlist_blocks_unapproved_or_write_scopes(disallowed_scope: str) -> None:
+    assert is_write_or_broad_scope(disallowed_scope)
+    token = _make_fake_jwt({"roles": [disallowed_scope]})
+    with pytest.raises(GraphPermissionGuardrailError):
+        validate_readonly_token(token, strict_readonly=True)
+
+
+def test_collect_snapshot_selects_alternative_names_and_expands_beta_agents() -> None:
+    seen_sp_select: list[str] = []
+    seen_beta_requests: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith(f"{GRAPH_V1_BASE}/organization"):
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "11111111-2222-4333-8444-555555555555",
+                            "displayName": "Severn Valley Logistics Ltd",
+                            "verifiedDomains": [
+                                {"name": "severnvalleylogistics.example", "isDefault": True}
+                            ],
+                        }
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/subscribedSkus"):
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "skuPartNumber": "SPE_E5",
+                            "capabilityStatus": "Enabled",
+                            "servicePlans": [
+                                {
+                                    "servicePlanName": "AAD_PREMIUM_P2",
+                                    "provisioningStatus": "Success",
+                                }
+                            ],
+                        }
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/directoryRoles"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/users"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/applications"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_BETA_BASE}/reports/servicePrincipalSignInActivities"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_BETA_BASE}/servicePrincipals"):
+            seen_beta_requests.append((url, request.headers.get("ConsistencyLevel")))
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "ag-001",
+                            "appId": "ag-app-001",
+                            "displayName": "Severn Agent",
+                            "accountEnabled": True,
+                            "autonomousExecution": True,
+                            "owners": [{"id": "owner-1"}],
+                            "sponsors": [{"id": "sponsor-1"}],
+                        }
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/servicePrincipals/"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/servicePrincipals"):
+            seen_sp_select.append(url)
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "mi-uami-1",
+                            "appId": "mi-uami-app-1",
+                            "displayName": "uami-severn-etl",
+                            "servicePrincipalType": "ManagedIdentity",
+                            "accountEnabled": True,
+                            "alternativeNames": [
+                                "isExplicit=True",
+                                "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-etl/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uami-severn-etl",
+                            ],
+                            "owners": [],
+                        },
+                        {
+                            "id": "mi-sami-1",
+                            "appId": "mi-sami-app-1",
+                            "displayName": "sami-severn-func",
+                            "servicePrincipalType": "ManagedIdentity",
+                            "accountEnabled": True,
+                            "alternativeNames": [
+                                "isExplicit=False",
+                                "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-func/providers/Microsoft.Web/sites/func-app",
+                            ],
+                            "owners": [],
+                        },
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/oauth2PermissionGrants"):
+            return httpx.Response(200, json={"value": []})
+        return httpx.Response(404)
+
+    with ReadOnlyGraphClient(
+        access_token=READ_ONLY_TOKEN,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+    ) as client:
+        snapshot = client.collect_snapshot()
+
+    assert seen_sp_select and "alternativeNames" in seen_sp_select[0]
+    by_id = {mi.id: mi for mi in snapshot.managed_identities}
+    assert by_id["mi-uami-1"].identity_type.value == "UserAssigned"
+    assert by_id["mi-uami-1"].azure_resource_id.startswith("/subscriptions/")
+    assert by_id["mi-sami-1"].identity_type.value == "SystemAssigned"
+
+    assert len(seen_beta_requests) == 1
+    beta_url, consistency_hdr = seen_beta_requests[0]
+    assert "$expand=owners,sponsors" in beta_url
+    assert "$count=true" in beta_url
+    assert consistency_hdr == "eventual"
+    assert len(snapshot.agent_blueprints) == 1
+    assert snapshot.agent_blueprints[0].owner_ids == ("owner-1",)
+    assert snapshot.agent_blueprints[0].sponsor_user_ids == ("sponsor-1",)
+    assert snapshot.metadata.sign_in_telemetry_available is True
+    assert snapshot.metadata.entra_p2_enabled is True
+
+
+def test_collect_snapshot_beta_agent_expand_fallback_without_crash() -> None:
+    beta_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith(f"{GRAPH_V1_BASE}/organization"):
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "11111111-2222-4333-8444-555555555555",
+                            "displayName": "Severn Valley Logistics Ltd",
+                            "verifiedDomains": [
+                                {"name": "severnvalleylogistics.example", "isDefault": True}
+                            ],
+                        }
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/subscribedSkus"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/directoryRoles"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/users"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/applications"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_BETA_BASE}/reports/servicePrincipalSignInActivities"):
+            return httpx.Response(403, json={"error": {"message": "Licence required"}})
+        if url.startswith(f"{GRAPH_BETA_BASE}/servicePrincipals"):
+            beta_urls.append(url)
+            if "$expand=" in url:
+                return httpx.Response(400, json={"error": {"message": "Unsupported expand"}})
+            return httpx.Response(
+                200,
+                json={
+                    "value": [
+                        {
+                            "id": "ag-fallback-1",
+                            "appId": "ag-fallback-app-1",
+                            "displayName": "Fallback Agent",
+                            "accountEnabled": True,
+                        }
+                    ]
+                },
+            )
+        if url.startswith(f"{GRAPH_V1_BASE}/servicePrincipals"):
+            return httpx.Response(200, json={"value": []})
+        if url.startswith(f"{GRAPH_V1_BASE}/oauth2PermissionGrants"):
+            return httpx.Response(200, json={"value": []})
+        return httpx.Response(404)
+
+    with ReadOnlyGraphClient(
+        access_token=READ_ONLY_TOKEN,
+        transport=httpx.MockTransport(handler),
+        sleep_fn=lambda _: None,
+    ) as client:
+        snapshot = client.collect_snapshot()
+        warnings = list(client.warnings)
+
+    assert len(beta_urls) == 2
+    assert "$expand=owners,sponsors" in beta_urls[0]
+    assert "$expand=" not in beta_urls[1]
+    assert len(snapshot.agent_blueprints) == 1
+    assert snapshot.agent_blueprints[0].id == "ag-fallback-1"
+    assert snapshot.metadata.collection_status.get("agent_identities") == "degraded_no_expand"
+    assert snapshot.metadata.sign_in_telemetry_available is False
+    assert snapshot.metadata.entra_p2_enabled is False
+    assert any("$expand" in w for w in warnings)

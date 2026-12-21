@@ -22,14 +22,15 @@
 ### Stage 3: Read-Only Microsoft Graph Guarantees
 
 - Optional live collection (`entra-ai-audit scan --graph`, requiring `entra-ai-identity-auditor[graph]`) requests strictly read-only scopes: `Application.Read.All`, `Directory.Read.All`, `AuditLog.Read.All`, and `DelegatedPermissionGrant.Read.All`.
-- Under `--strict-readonly` (enabled by default), the client locally inspects JWT `scp` and `roles` claims before querying data and aborts with exit code `4` if any write or management permission (`*.ReadWrite.*`, `*.Manage*`, `RoleManagement.*`, `*.Write*`, `*.FullControl*`, `Mail.Send`) is present on the token.
+- Under `--strict-readonly` (enabled by default), the client locally inspects JWT `scp` and `roles` claims against a strict allowlist of approved read-only scopes before querying data and aborts with exit code `4` if any unapproved, write, or management permission is present on the token.
 - Access tokens, client secrets, and certificate private keys are never logged, printed, or written into exported snapshots. Pagination `@odata.nextLink` URLs are restricted strictly to `https://graph.microsoft.com`.
 
 ## Supported Versions
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` (Stages 1, 2, and 3) | Yes |
+| `1.3.x` | Yes |
+| `< 1.3.0` | No |
 
 ## Reporting a Vulnerability
 

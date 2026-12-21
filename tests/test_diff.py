@@ -329,3 +329,26 @@ def test_cli_diff_handles_invalid_and_missing_inputs_without_traceback(tmp_path:
     # Top-level --demo combined with diff subcommand is rejected cleanly
     res_top_conflict = runner.invoke(app, ["--demo", "diff"])
     assert res_top_conflict.exit_code == 1
+
+
+def test_diff_csv_neutralises_formula_injection_and_markdown_escapes_table_pipes() -> None:
+    baseline = run_audit(load_remediated_snapshot())
+    tricky_finding = _make_finding(
+        rule_id="NHI-003",
+        subject_id="20000000-0000-4000-8000-000000000097",
+        subject_name="=cmd|' /C calc'|App\nSecondLine",
+        severity=Severity.CRITICAL,
+    )
+    current = baseline.model_copy(update={"findings": (*baseline.findings, tricky_finding)})
+    diff_report = compute_diff(baseline, current)
+
+    # CSV formula injection must be neutralised with leading single quote
+    csv_rows = list(csv.reader(io.StringIO(render_diff_csv(diff_report))))
+    new_row = next(dict(zip(csv_rows[0], r, strict=True)) for r in csv_rows[1:] if r[0] == "NEW")
+    assert new_row["subject_name"].startswith("'=")
+
+    # Markdown table pipes and newlines must be escaped so row column count stays intact
+    md = render_diff_markdown(diff_report)
+    new_section = md.split("## Newly Introduced Findings")[1].split("## Remediated Findings")[0]
+    assert "=cmd\\|' /C calc'\\|App SecondLine" in new_section
+    assert "\nSecondLine" not in new_section

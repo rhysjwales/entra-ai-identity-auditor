@@ -1,6 +1,6 @@
 # Entra AI Identity Threat Auditor: Before-and-After Diff Report
 
-- **Tenant**: {{ diff.tenant_display_name }} (`{{ diff.tenant_id }}`)
+- **Tenant**: {{ diff.tenant_display_name | md_table_escape }} (`{{ diff.tenant_id }}`)
 - **Primary Domain**: `{{ diff.primary_domain }}`
 - **Baseline As-Of (UTC)**: `{{ diff.baseline_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.baseline_source_mode }}`)
 - **Current As-Of (UTC)**: `{{ diff.current_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.current_source_mode }}`)
@@ -35,7 +35,7 @@
 | Severity | Rule | Subject | Type | Finding ID | Summary |
 | --- | --- | --- | --- | --- | --- |
 {% for f in diff.new_findings %}
-| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+| {{ f.severity.value | md_table_escape }} | `{{ f.rule_id | md_table_escape }}` | {{ f.subject_name | md_table_escape }} | {{ f.subject_type.value | md_table_escape }} | `{{ f.finding_id | md_table_escape }}` | {{ f.summary | md_table_escape }} |
 {% endfor %}
 {% else %}
 No newly introduced findings (zero regressions detected).
@@ -47,7 +47,7 @@ No newly introduced findings (zero regressions detected).
 | Severity | Rule | Subject | Type | Finding ID | Summary |
 | --- | --- | --- | --- | --- | --- |
 {% for f in diff.remediated_findings %}
-| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+| {{ f.severity.value | md_table_escape }} | `{{ f.rule_id | md_table_escape }}` | {{ f.subject_name | md_table_escape }} | {{ f.subject_type.value | md_table_escape }} | `{{ f.finding_id | md_table_escape }}` | {{ f.summary | md_table_escape }} |
 {% endfor %}
 {% else %}
 No baseline findings were remediated between snapshots.
@@ -59,7 +59,7 @@ No baseline findings were remediated between snapshots.
 | Severity | Rule | Subject | Type | Finding ID | Summary |
 | --- | --- | --- | --- | --- | --- |
 {% for f in diff.persistent_findings %}
-| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+| {{ f.severity.value | md_table_escape }} | `{{ f.rule_id | md_table_escape }}` | {{ f.subject_name | md_table_escape }} | {{ f.subject_type.value | md_table_escape }} | `{{ f.finding_id | md_table_escape }}` | {{ f.summary | md_table_escape }} |
 {% endfor %}
 {% else %}
 No persistent findings remain open.

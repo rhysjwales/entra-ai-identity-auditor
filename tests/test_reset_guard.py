@@ -549,3 +549,116 @@ def test_cli_verify_fails_cleanly_without_prior_init(tmp_path: Path) -> None:
             outcome=VerificationOutcome.APPROVED,
         )
     assert not missing_log.exists()
+
+
+def test_cli_verify_fails_closed_when_step_up_ref_lacks_step_up_method(tmp_path: Path) -> None:
+    log_path = tmp_path / "fail-closed.jsonl"
+    assert runner.invoke(app, ["reset-guard", "init", "--audit-log", str(log_path)]).exit_code == 0
+
+    # Supplying --step-up-ref WITHOUT --step-up-method must fail closed (never credit FIDO2)
+    res = runner.invoke(
+        app,
+        [
+            "reset-guard",
+            "verify",
+            "--audit-log",
+            str(log_path),
+            "--user",
+            "admin.ops@severnvalleylogistics.example",
+            "--tier",
+            "privileged",
+            "--operator",
+            "helpdesk.op01",
+            "--ticket",
+            "INC-2026-0500",
+            "--verified-id-ref",
+            "vid-pres-001",
+            "--manager-callback-ref",
+            "cb-mgr-001",
+            "--step-up-ref",
+            "unclassified-code-1234",
+            "--directory-contact-confirmed",
+        ],
+    )
+    assert res.exit_code == 1, res.output
+    assert "--step-up-method" in res.output
+    assert "APPROVED" not in res.output
+    # No bogus approved record written to the ledger
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert verify_ledger(log_path).is_valid
+
+
+def test_ledger_preserves_both_callback_refs_and_verifies_legacy_v1_ledgers(
+    tmp_path: Path,
+) -> None:
+    # 1. Construct a legacy v1.2 ledger entry WITHOUT the peer_admin_callback_ref key
+    legacy_log = tmp_path / "legacy-v12.jsonl"
+    legacy_genesis: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "sequence": 1,
+        "timestamp_utc": "2026-06-15T08:00:00Z",
+        "ticket_id": "GENESIS",
+        "operator_id": "system-init",
+        "target_user_id": "00000000-0000-4000-8000-000000000000",
+        "target_upn": "genesis@ledger.example",
+        "policy_tier": "standard",
+        "checks_required": [],
+        "checks_completed": [],
+        "directory_contact_confirmed": True,
+        "verified_id_presentation_ref": None,
+        "manager_callback_ref": None,
+        "step_up_ref": None,
+        "outcome": "APPROVED",
+        "denial_reason": None,
+        "prev_hash": GENESIS_PREV_HASH,
+    }
+    legacy_genesis["entry_hash"] = compute_entry_hash(legacy_genesis)
+    legacy_log.write_text(
+        json.dumps(legacy_genesis, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    assert verify_ledger(legacy_log).is_valid
+
+    # 2. Append a v1.3 entry via CLI supplying BOTH --manager-callback-ref and --peer-admin-callback-ref
+    res = runner.invoke(
+        app,
+        [
+            "reset-guard",
+            "verify",
+            "--audit-log",
+            str(legacy_log),
+            "--user",
+            "admin.ops@severnvalleylogistics.example",
+            "--tier",
+            "privileged",
+            "--operator",
+            "helpdesk.op01",
+            "--ticket",
+            "INC-2026-0501",
+            "--verified-id-ref",
+            "vid-pres-501",
+            "--manager-callback-ref",
+            "cb-mgr-501",
+            "--peer-admin-callback-ref",
+            "cb-peer-501",
+            "--step-up-method",
+            "fido2_step_up",
+            "--step-up-ref",
+            "fido2-501",
+            "--directory-contact-confirmed",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+
+    lines = legacy_log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    rec2 = ResetVerificationRecord.model_validate(json.loads(lines[1]))
+    assert rec2.manager_callback_ref == "cb-mgr-501"
+    assert rec2.peer_admin_callback_ref == "cb-peer-501"
+    assert rec2.entry_hash == compute_entry_hash(rec2)
+
+    # Full chain from legacy genesis through v1.3 dual-callback record verifies cleanly
+    result = verify_ledger(legacy_log)
+    assert result.is_valid
+    assert result.records_checked == 2

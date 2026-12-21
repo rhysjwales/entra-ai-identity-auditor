@@ -311,6 +311,7 @@
     .badge-HIGH { background: var(--sev-high); color: #ffffff; }
     .badge-MEDIUM { background: var(--sev-medium); color: #ffffff; }
     .badge-LOW { background: var(--sev-low); color: #ffffff; }
+    .badge-NOT_EVALUATED { background: var(--muted); color: #ffffff; }
 
     .rule-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -590,6 +591,35 @@
       {% endif %}
     </section>
 
+    {% if report.not_evaluated_checks %}
+    <section class="section-card" aria-label="Checks Not Evaluated">
+      <h2>Checks Not Evaluated ({{ report.not_evaluated_checks | length }})</h2>
+      <p>The following checks were not evaluated due to licensing, telemetry availability, missing read-only permissions, or disabled packs. They are reported explicitly rather than treated as passing checks.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Status</th>
+            <th>Reason</th>
+            <th>Detail</th>
+            <th>Affected Subjects</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for check in report.not_evaluated_checks %}
+          <tr>
+            <td><strong>{{ check.rule_id }}</strong><br>{{ check.title }}</td>
+            <td><span class="badge badge-NOT_EVALUATED">NOT_EVALUATED</span></td>
+            <td><code>{{ check.reason.value if check.reason else "unknown" }}</code></td>
+            <td>{{ check.detail }}</td>
+            <td>{% if check.affected_subject_ids %}{{ check.affected_subject_ids | length }} subject(s){% else %}Tenant-wide{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+
     <section class="section-card" aria-label="Governance and Compliance Mapping Matrix">
       <h2>Governance &amp; Compliance Mapping Matrix</h2>
       {% if compliance_rows %}
@@ -617,6 +647,8 @@
           {% endfor %}
         </tbody>
       </table>
+      {% elif report.not_evaluated_checks %}
+      <p>No evaluated rules triggered; review Checks Not Evaluated above for rules that could not be assessed.</p>
       {% else %}
       <p>No rules triggered; all governance checks passed cleanly.</p>
       {% endif %}

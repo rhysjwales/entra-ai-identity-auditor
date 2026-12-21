@@ -6,12 +6,14 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader
 
+from entra_ai_audit.engine.rules import SEVERITY_RANK
 from entra_ai_audit.mappings import (
     CYBER_ESSENTIALS_CLOUD_NOTE,
     CYBER_ESSENTIALS_FRAMEWORK_NAME,
     NIST_FRAMEWORK_NAME,
     OWASP_FRAMEWORK_NAME,
 )
+from entra_ai_audit.models.enums import Severity
 from entra_ai_audit.models.findings import AuditReport
 from entra_ai_audit.reporting.svg_graph import render_attack_path_svg, render_risk_gauge_svg
 
@@ -53,7 +55,10 @@ def _build_compliance_matrix(report: AuditReport) -> list[dict[str, Any]]:
             }
             by_rule[finding.rule_id] = entry
         entry["count"] += 1
-    return sorted(by_rule.values(), key=lambda row: row["rule_id"])
+    return sorted(
+        by_rule.values(),
+        key=lambda row: (SEVERITY_RANK[Severity(row["severity"])], row["rule_id"]),
+    )
 
 
 def render_html_report(report: AuditReport) -> str:

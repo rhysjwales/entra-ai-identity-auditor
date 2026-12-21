@@ -13,7 +13,11 @@ from entra_ai_audit.ingest.loader import resolve_demo_fixture_dir
 from entra_ai_audit.models.enums import PrincipalType, RiskCategory, Severity
 from entra_ai_audit.models.findings import AuditFinding
 from entra_ai_audit.models.snapshot import TenantMetadata, TenantSnapshot
-from entra_ai_audit.reporting.csv_renderer import CSV_COLUMNS, render_csv_report
+from entra_ai_audit.reporting.csv_renderer import (
+    CSV_COLUMNS,
+    render_csv_report,
+    sanitise_csv_cell,
+)
 
 runner = CliRunner()
 
@@ -162,3 +166,49 @@ def test_cli_graph_scan_supports_csv_format(
     rows = list(csv.reader((graph_out / "findings.csv").read_text(encoding="utf-8").splitlines()))
     assert tuple(rows[0]) == EXPECTED_COLUMNS
     assert len(rows) - 1 == 18
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ('=HYPERLINK("https://evil.example","Click")', '\'=HYPERLINK("https://evil.example","Click")'),
+        ("  =1+1", "'  =1+1"),
+        ("+cmd|' /C calc'!A0", "'+cmd|' /C calc'!A0"),
+        ("-2+3+cmd|' /C calc'!A0", "'-2+3+cmd|' /C calc'!A0"),
+        ("@SUM(1+1)*cmd|' /C calc'!A0", "'@SUM(1+1)*cmd|' /C calc'!A0"),
+        ("\t=1+1", "'\t=1+1"),
+        ("\r=1+1", "'\r=1+1"),
+        ("Severn Valley Logistics Ltd", "Severn Valley Logistics Ltd"),
+        (98, "98"),
+        (-89, "-89"),
+        (0.5, "0.5"),
+    ],
+)
+def test_sanitise_csv_cell_neutralises_formulas_and_preserves_numbers(
+    raw: object,
+    expected: str,
+) -> None:
+    assert sanitise_csv_cell(raw) == expected
+
+
+def test_csv_renderer_neutralises_formula_injection_in_findings(
+    base_metadata: TenantMetadata,
+) -> None:
+    clean_report = run_audit(TenantSnapshot(metadata=base_metadata))
+    malicious = AuditFinding(
+        finding_id="FND-NHI-003-csvinj",
+        rule_id="NHI-003",
+        title="=SUM(A1:A10)",
+        severity=Severity.CRITICAL,
+        category=RiskCategory.PRIVILEGE_CONSENT,
+        subject_id="20000000-0000-4000-8000-000000000088",
+        subject_name='  =HYPERLINK("https://attacker.example/steal","Open")',
+        subject_type=PrincipalType.SERVICE_PRINCIPAL,
+        summary="Test CSV formula injection.",
+        remediation_id="REM-003",
+    )
+    report = clean_report.model_copy(update={"findings": (malicious,)})
+    rows = list(csv.reader(io.StringIO(render_csv_report(report))))
+    parsed = dict(zip(rows[0], rows[1], strict=True))
+    assert parsed["title"] == "'=SUM(A1:A10)"
+    assert parsed["subject_name"] == '\'  =HYPERLINK("https://attacker.example/steal","Open")'

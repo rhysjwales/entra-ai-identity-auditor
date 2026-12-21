@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from pydantic import ValidationError
 
 from entra_ai_audit.models.findings import AuditFinding, AuditReport
+from entra_ai_audit.reporting.markdown_renderer import md_table_escape
 
 
 class RemediationError(Exception):
@@ -242,22 +244,68 @@ REMEDIATION_SPECS: dict[str, RemediationSpec] = {
     ),
 }
 
-_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _SLUG_RE = re.compile(r"[^A-Za-z0-9]+")
+
+# Unicode characters treated by PowerShell 7 as single-quote string delimiters
+# (U+2018..U+201B) plus quote-like apostrophe/prime characters that must be
+# neutralised before interpolating untrusted strings into PowerShell scripts.
+_PS_UNICODE_SINGLE_QUOTES: frozenset[str] = frozenset(
+    {
+        "\u2018",  # LEFT SINGLE QUOTATION MARK
+        "\u2019",  # RIGHT SINGLE QUOTATION MARK
+        "\u201a",  # SINGLE LOW-9 QUOTATION MARK
+        "\u201b",  # SINGLE HIGH-REVERSED-9 QUOTATION MARK
+        "\u02bc",  # MODIFIER LETTER APOSTROPHE
+        "\u02b9",  # MODIFIER LETTER PRIME
+        "\u02bb",  # MODIFIER LETTER TURNED COMMA
+        "\u02bd",  # MODIFIER LETTER REVERSED COMMA
+        "\u02be",  # MODIFIER LETTER RIGHT HALF RING
+        "\u02bf",  # MODIFIER LETTER LEFT HALF RING
+        "\u02c8",  # MODIFIER LETTER VERTICAL LINE
+        "\u055a",  # ARMENIAN APOSTROPHE
+        "\u2032",  # PRIME
+        "\u2035",  # REVERSED PRIME
+        "\uff07",  # FULLWIDTH APOSTROPHE
+        "\u00b4",  # ACUTE ACCENT
+    }
+)
+_PS_STRIP_CATEGORIES: frozenset[str] = frozenset({"Cf"})
+_PS_SPACE_CATEGORIES: frozenset[str] = frozenset({"Cc", "Zl", "Zp"})
+
+
+def _sanitise_ps_control_chars(text: str) -> str:
+    """Remove format controls (Cf) and collapse control/line-break chars (Cc/Zl/Zp)."""
+    out: list[str] = []
+    prev_was_ctrl_space = False
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if cat in _PS_STRIP_CATEGORIES:
+            continue
+        if cat in _PS_SPACE_CATEGORIES:
+            if not prev_was_ctrl_space:
+                out.append(" ")
+                prev_was_ctrl_space = True
+            continue
+        out.append(ch)
+        prev_was_ctrl_space = False
+    return "".join(out).strip()
 
 
 def ps_single_quote_escape(value: Any) -> str:
     """Safely escape any value for interpolation inside a PowerShell '...' literal."""
     text = "" if value is None else str(value)
-    text = _CONTROL_CHARS_RE.sub(" ", text).strip()
-    return text.replace("'", "''")
+    text = _sanitise_ps_control_chars(text)
+    normalised = "".join("'" if ch in _PS_UNICODE_SINGLE_QUOTES else ch for ch in text)
+    return normalised.replace("'", "''")
 
 
 def ps_comment_escape(value: Any) -> str:
     """Safely escape any value for interpolation inside a PowerShell <# ... #> comment."""
     text = "" if value is None else str(value)
-    text = _CONTROL_CHARS_RE.sub(" ", text).strip()
-    return text.replace("#>", "# >").replace("<#", "< #")
+    text = _sanitise_ps_control_chars(text)
+    while "#>" in text or "<#" in text:
+        text = text.replace("#>", "# >").replace("<#", "< #")
+    return text
 
 
 def _slugify(value: str, max_len: int = 36) -> str:
@@ -279,6 +327,7 @@ def _create_jinja_env() -> Environment:
     )
     env.filters["ps_escape"] = ps_single_quote_escape
     env.filters["ps_comment"] = ps_comment_escape
+    env.filters["md_table_escape"] = md_table_escape
     return env
 
 

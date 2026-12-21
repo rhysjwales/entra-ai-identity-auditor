@@ -69,6 +69,7 @@ class ResetVerificationRecord(BaseModel):
     )
     verified_id_presentation_ref: str | None = None
     manager_callback_ref: str | None = None
+    peer_admin_callback_ref: str | None = None
     step_up_ref: str | None = None
     outcome: VerificationOutcome
     denial_reason: str | None = None

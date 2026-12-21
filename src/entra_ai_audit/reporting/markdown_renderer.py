@@ -1,8 +1,10 @@
 """Markdown evidence report renderer for GitHub, pull requests, and ITSM tickets."""
 
+import hashlib
+import html
 import json
-import re
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -12,13 +14,28 @@ from entra_ai_audit.models.findings import AuditReport
 from entra_ai_audit.reporting.html_renderer import TEMPLATES_DIR, _build_compliance_matrix
 
 
+def html_escape(value: Any) -> str:
+    """Escape HTML special characters and collapse newlines for inline HTML in Markdown."""
+    text = "" if value is None else str(value)
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return html.escape(text, quote=True)
+
+
+def md_table_escape(value: Any) -> str:
+    """Escape Markdown table pipe delimiters and line breaks for untrusted text."""
+    text = "" if value is None else str(value)
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return text.replace("|", "\\|")
+
+
 def _mermaid_id(raw: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9_]", "_", raw)
-    return f"N_{cleaned[:24]}"
+    """Generate a deterministic, collision-free Mermaid node ID using SHA-256."""
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+    return f"N_{digest}"
 
 
 def _safe_mermaid_label(text: str) -> str:
-    return text.replace('"', "'").replace("\n", " ")
+    return text.replace('"', "'").replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
 
 
 def _build_mermaid_lines(report: AuditReport) -> list[str]:
@@ -56,6 +73,8 @@ def render_markdown_report(report: AuditReport) -> str:
         lstrip_blocks=True,
     )
     env.filters["pretty_json"] = lambda val: json.dumps(val, indent=2, sort_keys=True)
+    env.filters["html_escape"] = html_escape
+    env.filters["md_table_escape"] = md_table_escape
 
     template = env.get_template("audit_report.md.j2")
     grouped_findings = [

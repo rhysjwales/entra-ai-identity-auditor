@@ -11,9 +11,11 @@ from entra_ai_audit.models.entities import (
     ServicePrincipal,
 )
 from entra_ai_audit.models.enums import (
+    CheckStatus,
     ConsentType,
     CredentialType,
     ManagedIdentityType,
+    NotEvaluatedReason,
     PrincipalType,
     TrustTier,
 )
@@ -615,3 +617,97 @@ def test_finding_ids_are_deterministic_across_repeated_runs(
     report_a = run_audit(demo_snapshot, generated_at_utc=datetime(2026, 6, 15, tzinfo=UTC))
     report_b = run_audit(demo_snapshot, generated_at_utc=datetime(2026, 6, 15, tzinfo=UTC))
     assert [f.finding_id for f in report_a.findings] == [f.finding_id for f in report_b.findings]
+
+
+def test_nhi_010_distinguishes_never_signed_in_from_telemetry_unavailable(
+    base_metadata: TenantMetadata,
+    graph_resource_sp: ServicePrincipal,
+    base_users: tuple[HumanUser, HumanUser],
+) -> None:
+    sp_no_signin = ServicePrincipal(
+        id="sp-never-or-unknown",
+        app_id="app-never-or-unknown",
+        display_name="Active Production Sync App",
+        verified_publisher=True,
+        owner_ids=(ACTIVE_USER_ID,),
+        credentials=(_make_cred("k-active"),),
+        created_date_time=AS_OF - timedelta(days=180),
+        last_sign_in_date_time=None,
+    )
+    assignment = AppRoleAssignment(
+        id="ar-sync",
+        principal_id="sp-never-or-unknown",
+        principal_type=PrincipalType.SERVICE_PRINCIPAL,
+        resource_id=GRAPH_ID,
+        app_role_id="r",
+        app_role_value="User.Read.All",
+    )
+
+    # Case 1: Sign-in telemetry IS available (default) -> never signed in uses created_date_time
+    snap_available = TenantSnapshot(
+        metadata=base_metadata.model_copy(update={"sign_in_telemetry_available": True}),
+        users=base_users,
+        service_principals=(graph_resource_sp, sp_no_signin),
+        app_role_assignments=(assignment,),
+    )
+    rep_available = run_audit(snap_available)
+    assert "NHI-010" in [f.rule_id for f in rep_available.findings]
+    nhi010_eval_avail = next(c for c in rep_available.check_evaluations if c.rule_id == "NHI-010")
+    assert nhi010_eval_avail.status == CheckStatus.TRIGGERED
+    assert nhi010_eval_avail.finding_count == 1
+
+    # Case 2: Sign-in telemetry is UNAVAILABLE (e.g. beta endpoint 403/404) -> NOT_EVALUATED, zero false positives
+    snap_unavail = TenantSnapshot(
+        metadata=base_metadata.model_copy(
+            update={
+                "sign_in_telemetry_available": False,
+                "collection_status": {"sp_sign_in_activities": "telemetry_unavailable"},
+            }
+        ),
+        users=base_users,
+        service_principals=(graph_resource_sp, sp_no_signin),
+        app_role_assignments=(assignment,),
+    )
+    rep_unavail = run_audit(snap_unavail)
+    assert "NHI-010" not in [f.rule_id for f in rep_unavail.findings]
+    nhi010_eval_unavail = next(c for c in rep_unavail.check_evaluations if c.rule_id == "NHI-010")
+    assert nhi010_eval_unavail.status == CheckStatus.NOT_EVALUATED
+    assert nhi010_eval_unavail.reason == NotEvaluatedReason.TELEMETRY_UNAVAILABLE
+    assert nhi010_eval_unavail.affected_subject_ids == ("sp-never-or-unknown",)
+
+
+def test_licence_aware_not_evaluated_checks_for_p2_and_permissions(
+    base_metadata: TenantMetadata,
+) -> None:
+    # Tenant without Entra ID P2 licence
+    snap_no_p2 = TenantSnapshot(
+        metadata=base_metadata.model_copy(
+            update={"entra_p2_enabled": False, "workload_id_premium_enabled": False}
+        )
+    )
+    rep_no_p2 = run_audit(snap_no_p2)
+    by_rule = {c.rule_id: c for c in rep_no_p2.check_evaluations}
+    assert by_rule["PIM-003"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule["PIM-003"].reason == NotEvaluatedReason.LICENCE_REQUIRED
+    assert by_rule["CA-003"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule["CA-003"].reason == NotEvaluatedReason.LICENCE_REQUIRED
+    # Evaluated clean NHI rules are PASSED, not confused with NOT_EVALUATED
+    assert by_rule["NHI-001"].status == CheckStatus.PASSED
+
+    # Missing read-only Graph permissions recorded via collection_status
+    snap_perm = TenantSnapshot(
+        metadata=base_metadata.model_copy(
+            update={
+                "collection_status": {
+                    "pim_policies": "permission_missing",
+                    "conditional_access_policies": "pack_disabled",
+                }
+            }
+        )
+    )
+    rep_perm = run_audit(snap_perm)
+    by_rule_perm = {c.rule_id: c for c in rep_perm.check_evaluations}
+    assert by_rule_perm["PIM-003"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule_perm["PIM-003"].reason == NotEvaluatedReason.PERMISSION_MISSING
+    assert by_rule_perm["CA-003"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule_perm["CA-003"].reason == NotEvaluatedReason.PACK_DISABLED

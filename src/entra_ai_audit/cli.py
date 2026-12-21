@@ -1044,8 +1044,13 @@ def reset_guard_verify(
         if resolved_step_method is not None:
             checks_completed.append(resolved_step_method)
         elif rejected_step_method is None:
-            # --step-up-ref provided without explicit --step-up-method defaults to FIDO2 step-up
-            checks_completed.append(VerificationMethod.FIDO2_STEP_UP)
+            # Fail closed: never credit FIDO2 step-up implicitly when --step-up-method is omitted.
+            err_console.print(
+                "[red]Error:[/red] --step-up-method is required whenever --step-up-ref is "
+                "supplied (for example --step-up-method fido2_step_up). Refusing to credit "
+                "FIDO2 step-up implicitly."
+            )
+            raise typer.Exit(1)
 
     try:
         evaluation = evaluate_reset_policy(
@@ -1055,14 +1060,15 @@ def reset_guard_verify(
             directory_contact_confirmed=contact_confirmed,
             rejected_step_up_method=rejected_step_method,
         )
-        stored_callback_ref = (
+        stored_manager_ref = (
             manager_callback_ref.strip()
             if manager_callback_ref and manager_callback_ref.strip()
-            else (
-                peer_admin_callback_ref.strip()
-                if peer_admin_callback_ref and peer_admin_callback_ref.strip()
-                else None
-            )
+            else None
+        )
+        stored_peer_admin_ref = (
+            peer_admin_callback_ref.strip()
+            if peer_admin_callback_ref and peer_admin_callback_ref.strip()
+            else None
         )
         stored_step_ref = (
             step_up_ref.strip()
@@ -1082,7 +1088,8 @@ def reset_guard_verify(
             verified_id_presentation_ref=(
                 verified_id_ref.strip() if verified_id_ref and verified_id_ref.strip() else None
             ),
-            manager_callback_ref=stored_callback_ref,
+            manager_callback_ref=stored_manager_ref,
+            peer_admin_callback_ref=stored_peer_admin_ref,
             step_up_ref=stored_step_ref,
             outcome=evaluation.outcome,
             denial_reason=evaluation.denial_reason,

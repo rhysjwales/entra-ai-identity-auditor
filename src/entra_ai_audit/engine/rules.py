@@ -20,14 +20,16 @@ from entra_ai_audit.models.entities import (
     ServicePrincipal,
 )
 from entra_ai_audit.models.enums import (
+    CheckStatus,
     ConsentType,
     CredentialType,
     EdgeType,
+    NotEvaluatedReason,
     PrincipalType,
     RiskCategory,
     Severity,
 )
-from entra_ai_audit.models.findings import AuditFinding
+from entra_ai_audit.models.findings import AuditFinding, CheckEvaluation
 from entra_ai_audit.models.permissions import (
     AppRoleAssignment,
     OAuth2PermissionGrant,
@@ -41,6 +43,31 @@ SEVERITY_RANK: dict[Severity, int] = {
     Severity.MEDIUM: 2,
     Severity.LOW: 3,
 }
+
+NHI_RULE_CATALOGUE: tuple[tuple[str, str], ...] = (
+    ("NHI-001", "Transitive / Inherited High-Privilege Escalation Chain"),
+    ("NHI-002", "Unverified Publisher with Tenant-Wide Sensitive OAuth Consent"),
+    ("NHI-003", "Direct Over-Privileged Application Permission on NHI"),
+    ("NHI-004", "Orphaned High-Privilege Non-Human Identity"),
+    ("NHI-005", "Autonomous AI Agent Without Human Sponsor or Owner"),
+    ("NHI-006", "Multi-Hop Agent Blueprint Delegation Sprawl"),
+    ("NHI-007", "Managed Identity with Excessive Entra / Graph Privileges"),
+    ("NHI-008", "Long-Lived Active Client Secret or Certificate"),
+    ("NHI-009", "Expired Credential Retained on Active NHI"),
+    ("NHI-010", "Stale / Inactive NHI with Active Credentials & Permissions"),
+    ("NHI-011", "Multi-Tenant Unverified Application with Sensitive Scopes"),
+    ("NHI-012", "Active Credential Expiring Within 30 Days"),
+)
+
+_UNAVAILABLE_COLLECTION_STATES: frozenset[str] = frozenset(
+    {
+        "telemetry_unavailable",
+        "unavailable",
+        "licence_required",
+        "permission_missing",
+        "forbidden_permission",
+    }
+)
 
 
 def make_finding_id(rule_id: str, subject_id: str, discriminator: str = "") -> str:
@@ -105,14 +132,20 @@ def _build_finding(
     )
 
 
-def evaluate_all_rules(
+def evaluate_rules_with_status(
     snapshot: TenantSnapshot,
     adjacency: dict[str, list[PermissionEdge]],
     *,
     max_depth: int = 5,
-) -> tuple[AuditFinding, ...]:
-    """Evaluate all 12 deterministic NHI rules against a TenantSnapshot."""
+) -> tuple[tuple[AuditFinding, ...], tuple[CheckEvaluation, ...]]:
+    """Evaluate all deterministic rules and return findings plus per-rule check statuses."""
     as_of = snapshot.metadata.as_of_date
+    sp_activity_status = snapshot.metadata.collection_status.get("sp_sign_in_activities", "")
+    sign_in_telemetry_available = (
+        snapshot.metadata.sign_in_telemetry_available
+        and sp_activity_status not in _UNAVAILABLE_COLLECTION_STATES
+    )
+    nhi010_not_evaluated_subjects: list[str] = []
 
     # Pre-index entities and permissions
     active_user_ids = {u.id for u in snapshot.users if u.account_enabled}
@@ -607,44 +640,52 @@ def evaluate_all_rules(
             )
 
         # NHI-010: Stale / Inactive NHI with Active Credentials & Permissions
-        reference_dt = (
-            entity.last_sign_in_date_time
-            if entity.last_sign_in_date_time is not None
-            else entity.created_date_time
-        )
         perm_count = len(assignments_by_principal.get(subject_id, ())) + len(
             grants_by_client.get(subject_id, ())
         )
-        if reference_dt is not None and active_creds and perm_count > 0:
-            days_inactive = (as_of - reference_dt).days
-            if days_inactive >= 90:
-                findings.append(
-                    _build_finding(
-                        rule_id="NHI-010",
-                        title="Stale / Inactive NHI with Active Credentials & Permissions",
-                        severity=Severity.MEDIUM,
-                        category=RiskCategory.LIFECYCLE_OWNERSHIP,
-                        subject_id=subject_id,
-                        subject_name=subject_name,
-                        subject_type=subject_type,
-                        summary=(
-                            f"{subject_name} has been inactive for {days_inactive} days while "
-                            f"retaining {len(active_creds)} active credential(s) and "
-                            f"{perm_count} active permission record(s)."
-                        ),
-                        remediation_id="REM-010",
-                        evidence={
-                            "last_sign_in_date_time": (
-                                _format_utc(entity.last_sign_in_date_time)
-                                if entity.last_sign_in_date_time is not None
-                                else None
+        if active_creds and perm_count > 0:
+            if entity.last_sign_in_date_time is not None:
+                reference_dt: datetime | None = entity.last_sign_in_date_time
+            elif sign_in_telemetry_available:
+                # Telemetry was available and no sign-in was recorded ("never signed in"),
+                # so created_date_time is a legitimate proxy for inactivity.
+                reference_dt = entity.created_date_time
+            else:
+                # Sign-in activity telemetry was unavailable (e.g. beta endpoint 403/404);
+                # do not fall back to created_date_time and flag active apps as stale.
+                reference_dt = None
+                nhi010_not_evaluated_subjects.append(subject_id)
+
+            if reference_dt is not None:
+                days_inactive = (as_of - reference_dt).days
+                if days_inactive >= 90:
+                    findings.append(
+                        _build_finding(
+                            rule_id="NHI-010",
+                            title="Stale / Inactive NHI with Active Credentials & Permissions",
+                            severity=Severity.MEDIUM,
+                            category=RiskCategory.LIFECYCLE_OWNERSHIP,
+                            subject_id=subject_id,
+                            subject_name=subject_name,
+                            subject_type=subject_type,
+                            summary=(
+                                f"{subject_name} has been inactive for {days_inactive} days while "
+                                f"retaining {len(active_creds)} active credential(s) and "
+                                f"{perm_count} active permission record(s)."
                             ),
-                            "days_inactive": days_inactive,
-                            "active_credential_count": len(active_creds),
-                            "permission_count": perm_count,
-                        },
+                            remediation_id="REM-010",
+                            evidence={
+                                "last_sign_in_date_time": (
+                                    _format_utc(entity.last_sign_in_date_time)
+                                    if entity.last_sign_in_date_time is not None
+                                    else None
+                                ),
+                                "days_inactive": days_inactive,
+                                "active_credential_count": len(active_creds),
+                                "permission_count": perm_count,
+                            },
+                        )
                     )
-                )
 
         # NHI-012: Active Credential Expiring Within 30 Days
         expiring_soon = sorted(
@@ -722,4 +763,209 @@ def evaluate_all_rules(
 
     # Canonical output ordering: (severity_rank, rule_id, subject_id, finding_id)
     findings.sort(key=lambda f: (SEVERITY_RANK[f.severity], f.rule_id, f.subject_id, f.finding_id))
-    return tuple(findings)
+    ordered_findings = tuple(findings)
+
+    finding_counts: dict[str, int] = defaultdict(int)
+    for item in ordered_findings:
+        finding_counts[item.rule_id] += 1
+
+    evaluations: list[CheckEvaluation] = []
+    unique_nhi010_skipped = tuple(sorted(set(nhi010_not_evaluated_subjects)))
+    for rule_id, rule_title in NHI_RULE_CATALOGUE:
+        count = finding_counts.get(rule_id, 0)
+        if rule_id == "NHI-010" and not sign_in_telemetry_available:
+            if sp_activity_status == "licence_required":
+                nhi010_reason = NotEvaluatedReason.LICENCE_REQUIRED
+            elif sp_activity_status in {"permission_missing", "forbidden_permission"}:
+                nhi010_reason = NotEvaluatedReason.PERMISSION_MISSING
+            else:
+                nhi010_reason = NotEvaluatedReason.TELEMETRY_UNAVAILABLE
+
+            if count == 0:
+                subject_note = (
+                    f" ({len(unique_nhi010_skipped)} subject(s) skipped)"
+                    if unique_nhi010_skipped
+                    else ""
+                )
+                evaluations.append(
+                    CheckEvaluation(
+                        rule_id=rule_id,
+                        title=rule_title,
+                        status=CheckStatus.NOT_EVALUATED,
+                        finding_count=0,
+                        reason=nhi010_reason,
+                        detail=(
+                            "Service principal sign-in activity telemetry was unavailable; "
+                            "created_date_time fallback was suppressed to prevent false positives"
+                            f"{subject_note}."
+                        ),
+                        affected_subject_ids=unique_nhi010_skipped,
+                    )
+                )
+            else:
+                evaluations.append(
+                    CheckEvaluation(
+                        rule_id=rule_id,
+                        title=rule_title,
+                        status=CheckStatus.TRIGGERED,
+                        finding_count=count,
+                        detail=(
+                            f"Triggered on {count} subject(s) with recorded sign-in timestamps; "
+                            f"{len(unique_nhi010_skipped)} subject(s) without sign-in data were "
+                            "not evaluated because sign-in telemetry was unavailable."
+                        ),
+                        affected_subject_ids=unique_nhi010_skipped,
+                    )
+                )
+        elif count > 0:
+            evaluations.append(
+                CheckEvaluation(
+                    rule_id=rule_id,
+                    title=rule_title,
+                    status=CheckStatus.TRIGGERED,
+                    finding_count=count,
+                )
+            )
+        else:
+            evaluations.append(
+                CheckEvaluation(
+                    rule_id=rule_id,
+                    title=rule_title,
+                    status=CheckStatus.PASSED,
+                    finding_count=0,
+                )
+            )
+
+    # Licence-aware and capability-gated Entra ID P2 checks (never fake a pass)
+    evaluations.extend(_build_licence_and_capability_evaluations(snapshot))
+
+    return ordered_findings, tuple(evaluations)
+
+
+def _build_licence_and_capability_evaluations(
+    snapshot: TenantSnapshot,
+) -> list[CheckEvaluation]:
+    """Record NOT_EVALUATED status for Entra ID P2 / Workload ID CA checks when applicable."""
+    meta = snapshot.metadata
+    col = meta.collection_status
+    results: list[CheckEvaluation] = []
+
+    pim_status = col.get("pim_policies", "")
+    if meta.entra_p2_enabled is False or pim_status == "licence_required":
+        results.append(
+            CheckEvaluation(
+                rule_id="PIM-003",
+                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.LICENCE_REQUIRED,
+                detail=(
+                    "Requires Microsoft Entra ID P2 licence to evaluate PIM role activation "
+                    "and eligibility policies."
+                ),
+            )
+        )
+    elif pim_status in {"permission_missing", "forbidden_permission"}:
+        results.append(
+            CheckEvaluation(
+                rule_id="PIM-003",
+                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.PERMISSION_MISSING,
+                detail=(
+                    "Required read-only permission (RoleManagement.Read.Directory or "
+                    "RoleManagementPolicy.Read.Directory) was missing."
+                ),
+            )
+        )
+    elif pim_status in {"telemetry_unavailable", "unavailable"}:
+        results.append(
+            CheckEvaluation(
+                rule_id="PIM-003",
+                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.TELEMETRY_UNAVAILABLE,
+                detail="PIM policy endpoint was unavailable during snapshot collection.",
+            )
+        )
+    elif pim_status == "pack_disabled" or meta.entra_p2_enabled is True:
+        results.append(
+            CheckEvaluation(
+                rule_id="PIM-003",
+                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.PACK_DISABLED,
+                detail="PIM hygiene pack is not enabled in this audit run.",
+            )
+        )
+
+    ca_status = col.get("conditional_access_policies", "")
+    if (
+        meta.workload_id_premium_enabled is False
+        or meta.entra_p2_enabled is False
+        or ca_status == "licence_required"
+    ):
+        results.append(
+            CheckEvaluation(
+                rule_id="CA-003",
+                title="Workload Identity Conditional Access Coverage",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.LICENCE_REQUIRED,
+                detail=(
+                    "Requires Microsoft Entra Workload ID Premium or Entra ID P2 licence "
+                    "to evaluate Workload Identity Conditional Access policies."
+                ),
+            )
+        )
+    elif ca_status in {"permission_missing", "forbidden_permission"}:
+        results.append(
+            CheckEvaluation(
+                rule_id="CA-003",
+                title="Workload Identity Conditional Access Coverage",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.PERMISSION_MISSING,
+                detail="Required read-only permission (Policy.Read.All) was missing.",
+            )
+        )
+    elif ca_status in {"telemetry_unavailable", "unavailable"}:
+        results.append(
+            CheckEvaluation(
+                rule_id="CA-003",
+                title="Workload Identity Conditional Access Coverage",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.TELEMETRY_UNAVAILABLE,
+                detail=(
+                    "Conditional Access policy endpoint was unavailable during snapshot collection."
+                ),
+            )
+        )
+    elif (
+        ca_status == "pack_disabled"
+        or meta.workload_id_premium_enabled is True
+        or meta.entra_p2_enabled is True
+    ):
+        results.append(
+            CheckEvaluation(
+                rule_id="CA-003",
+                title="Workload Identity Conditional Access Coverage",
+                status=CheckStatus.NOT_EVALUATED,
+                reason=NotEvaluatedReason.PACK_DISABLED,
+                detail="Conditional Access hygiene pack is not enabled in this audit run.",
+            )
+        )
+
+    return results
+
+
+def evaluate_all_rules(
+    snapshot: TenantSnapshot,
+    adjacency: dict[str, list[PermissionEdge]],
+    *,
+    max_depth: int = 5,
+) -> tuple[AuditFinding, ...]:
+    """Evaluate all 12 deterministic NHI rules against a TenantSnapshot."""
+    findings, _evaluations = evaluate_rules_with_status(
+        snapshot,
+        adjacency,
+        max_depth=max_depth,
+    )
+    return findings

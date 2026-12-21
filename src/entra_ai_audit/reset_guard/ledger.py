@@ -62,6 +62,10 @@ def _record_payload_without_hash(
     if isinstance(record_or_data, ResetVerificationRecord):
         payload: dict[str, Any] = record_or_data.model_dump(mode="json")
         payload["timestamp_utc"] = _format_utc(record_or_data.timestamp_utc)
+        # Preserve hash-chain backwards compatibility with v1.0-v1.2 ledgers that
+        # predate peer_admin_callback_ref by omitting it when unset (None).
+        if payload.get("peer_admin_callback_ref") is None:
+            payload.pop("peer_admin_callback_ref", None)
     else:
         payload = dict(record_or_data)
         ts = payload.get("timestamp_utc")
@@ -155,7 +159,7 @@ def _read_tail_state(handle: IO[str], audit_log: Path) -> tuple[int, str]:
             f"expected sequence {len(lines)}, found {last_record.sequence}."
         )
 
-    expected_hash = compute_entry_hash(last_record)
+    expected_hash = compute_entry_hash(parsed)
     if last_record.entry_hash != expected_hash:
         raise LedgerCorruptionError(
             f"Audit ledger tail hash mismatch at line {len(lines)}; "
@@ -180,6 +184,7 @@ def _build_record(
     directory_contact_confirmed: bool,
     verified_id_presentation_ref: str | None,
     manager_callback_ref: str | None,
+    peer_admin_callback_ref: str | None = None,
     step_up_ref: str | None,
     outcome: VerificationOutcome,
     denial_reason: str | None,
@@ -203,6 +208,8 @@ def _build_record(
         "denial_reason": denial_reason,
         "prev_hash": prev_hash,
     }
+    if peer_admin_callback_ref is not None:
+        base_data["peer_admin_callback_ref"] = peer_admin_callback_ref
     entry_hash = compute_entry_hash(base_data)
     base_data["entry_hash"] = entry_hash
     return ResetVerificationRecord.model_validate(base_data)
@@ -278,6 +285,7 @@ def append_verification_record(
     directory_contact_confirmed: bool,
     verified_id_presentation_ref: str | None = None,
     manager_callback_ref: str | None = None,
+    peer_admin_callback_ref: str | None = None,
     step_up_ref: str | None = None,
     outcome: VerificationOutcome,
     denial_reason: str | None = None,
@@ -306,6 +314,7 @@ def append_verification_record(
             directory_contact_confirmed=directory_contact_confirmed,
             verified_id_presentation_ref=verified_id_presentation_ref,
             manager_callback_ref=manager_callback_ref,
+            peer_admin_callback_ref=peer_admin_callback_ref,
             step_up_ref=step_up_ref,
             outcome=outcome,
             denial_reason=denial_reason,

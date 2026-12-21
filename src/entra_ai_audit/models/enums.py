@@ -71,3 +71,16 @@ class VerificationMethod(StrEnum):
 class VerificationOutcome(StrEnum):
     APPROVED = "APPROVED"
     DENIED = "DENIED"
+
+
+class CheckStatus(StrEnum):
+    TRIGGERED = "TRIGGERED"
+    PASSED = "PASSED"
+    NOT_EVALUATED = "NOT_EVALUATED"
+
+
+class NotEvaluatedReason(StrEnum):
+    LICENCE_REQUIRED = "licence_required"
+    TELEMETRY_UNAVAILABLE = "telemetry_unavailable"
+    PERMISSION_MISSING = "permission_missing"
+    PACK_DISABLED = "pack_disabled"

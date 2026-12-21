@@ -1,4 +1,4 @@
-# Entra AI Identity Threat Audit Report: {{ report.tenant_display_name }}
+# Entra AI Identity Threat Audit Report: {{ report.tenant_display_name | md_table_escape }}
 
 - **Tenant ID**: `{{ report.tenant_id }}`
 - **Primary Domain**: `{{ report.primary_domain }}`
@@ -59,13 +59,13 @@ No transitive escalation or high-privilege attack paths were detected.
 
 {% for f in items %}
 <details>
-<summary><strong>[{{ f.severity.value }}] {{ f.rule_id }} - {{ f.title }}</strong> ({{ f.subject_name }})</summary>
+<summary><strong>[{{ f.severity.value | html_escape }}] {{ f.rule_id | html_escape }} - {{ f.title | html_escape }}</strong> ({{ f.subject_name | html_escape }})</summary>
 
 - **Finding ID**: `{{ f.finding_id }}`
-- **Subject**: {{ f.subject_name }} (`{{ f.subject_type.value }}`, `{{ f.subject_id }}`)
+- **Subject**: {{ f.subject_name | md_table_escape }} (`{{ f.subject_type.value }}`, `{{ f.subject_id }}`)
 - **Category**: {{ f.category.value }}
 - **Remediation Reference**: `{{ f.remediation_id }}`
-- **Summary**: {{ f.summary }}
+- **Summary**: {{ f.summary | md_table_escape }}
 {% if f.attack_path %}- **Attack Path**: `{{ f.attack_path | join(" -> ") }}`
 {% endif %}- **Control Mappings**:
 {% for m in f.control_mappings %}  - {{ m.framework }}: {{ m.control_id }} ({{ m.control_name }})
@@ -82,13 +82,25 @@ No transitive escalation or high-privilege attack paths were detected.
 No findings were detected for this tenant snapshot.
 {% endif %}
 
+{% if report.not_evaluated_checks %}
+## Checks Not Evaluated ({{ report.not_evaluated_checks | length }})
+
+The following checks were not evaluated due to licensing, telemetry availability, missing read-only permissions, or disabled packs, and are reported explicitly rather than treated as passing checks.
+
+| Rule | Status | Reason | Detail | Affected Subjects |
+| --- | --- | --- | --- | --- |
+{% for check in report.not_evaluated_checks %}
+| `{{ check.rule_id | md_table_escape }}` {{ check.title | md_table_escape }} | `NOT_EVALUATED` | `{{ (check.reason.value if check.reason else "unknown") | md_table_escape }}` | {{ check.detail | md_table_escape }} | {% if check.affected_subject_ids %}{{ check.affected_subject_ids | length }} subject(s){% else %}Tenant-wide{% endif %} |
+{% endfor %}
+{% endif %}
+
 ## Governance & Compliance Mapping Matrix
 
 {% if compliance_rows %}
 | Rule | Severity | Findings | OWASP Top 10 for Agentic Applications for 2026 | NIST NCCoE AI Agent Identity (Concept Paper Feb 2026) | UK Cyber Essentials (v3.3 / Danzell) |
 | --- | --- | --- | --- | --- | --- |
 {% for row in compliance_rows %}
-| `{{ row.rule_id }}` {{ row.title }} | {{ row.severity }} | {{ row.count }} | {{ row.owasp }} | {{ row.nist }} | {{ row.cyber_essentials }} |
+| `{{ row.rule_id | md_table_escape }}` {{ row.title | md_table_escape }} | {{ row.severity | md_table_escape }} | {{ row.count }} | {{ row.owasp | md_table_escape }} | {{ row.nist | md_table_escape }} | {{ row.cyber_essentials | md_table_escape }} |
 {% endfor %}
 {% else %}
 No governance violations detected.

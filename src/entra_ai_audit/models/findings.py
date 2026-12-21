@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .entities import ensure_utc
-from .enums import PrincipalType, RiskCategory, Severity
+from .enums import CheckStatus, NotEvaluatedReason, PrincipalType, RiskCategory, Severity
 from .permissions import PermissionEdge
 
 
@@ -82,6 +82,20 @@ class InventorySummary(BaseModel):
     app_role_assignments: int = Field(..., ge=0)
 
 
+class CheckEvaluation(BaseModel):
+    """Per-rule evaluation status distinguishing triggered, passed, and not-evaluated."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule_id: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    status: CheckStatus
+    finding_count: int = Field(default=0, ge=0)
+    reason: NotEvaluatedReason | None = None
+    detail: str = Field(default="")
+    affected_subject_ids: tuple[str, ...] = ()
+
+
 class AuditReport(BaseModel):
     """Complete deterministic output of an offline Entra AI identity audit."""
 
@@ -98,7 +112,17 @@ class AuditReport(BaseModel):
     inventory: InventorySummary
     risk_summary: TenantRiskSummary
     findings: tuple[AuditFinding, ...]
+    check_evaluations: tuple[CheckEvaluation, ...] = ()
+    sign_in_telemetry_available: bool = True
+    entra_p2_enabled: bool | None = None
+    workload_id_premium_enabled: bool | None = None
+    collection_status: dict[str, str] = Field(default_factory=dict)
     standards_note: str
+
+    @property
+    def not_evaluated_checks(self) -> tuple[CheckEvaluation, ...]:
+        """Return checks whose evaluation status is NOT_EVALUATED."""
+        return tuple(c for c in self.check_evaluations if c.status == CheckStatus.NOT_EVALUATED)
 
     @field_validator("as_of_date", "generated_at_utc")
     @classmethod

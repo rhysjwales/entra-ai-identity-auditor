@@ -50,11 +50,75 @@ DEFAULT_PUBLIC_CLIENT_ID: str = "14d82eec-204b-4c2f-b7e8-296a70dab67e"
 GRAPH_INSTALL_HINT: str = 'pip install "entra-ai-identity-auditor[graph]"'
 
 _RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 503, 504})
-_DISALLOWED_EXACT_SCOPES: frozenset[str] = frozenset(
+_GRAPH_SCOPE_PREFIX: str = "https://graph.microsoft.com/"
+
+# Strict allowlist of approved read-only Microsoft Graph scopes and standard
+# OIDC delegated scopes. Any scope or app role not on this allowlist is treated
+# as a write or broad permission under --strict-readonly.
+APPROVED_READ_ONLY_SCOPES: frozenset[str] = frozenset(
     {
-        "directory.accessasuser.all",
-        "mail.send",
-        "sites.fullcontrol.all",
+        # Standard OIDC and basic sign-in scopes
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "user.read",
+        # Core NHI and directory read-only scopes
+        "application.read.all",
+        "directory.read.all",
+        "auditlog.read.all",
+        "delegatedpermissiongrant.read.all",
+        "user.read.all",
+        "user.readbasic.all",
+        "domain.read.all",
+        "organization.read.all",
+        # Group and membership read-only scopes
+        "group.read.all",
+        "groupmember.read.all",
+        # Role management and PIM read-only scopes
+        "rolemanagement.read.directory",
+        "rolemanagement.read.all",
+        "rolemanagementpolicy.read.directory",
+        "roleassignmentschedule.read.directory",
+        "roleeligibilityschedule.read.directory",
+        "privilegedaccess.read.azureadgroup",
+        "privilegedeligibilityschedule.read.azureadgroup",
+        "privilegedassignmentschedule.read.azureadgroup",
+        # Policy and authentication method read-only scopes
+        "policy.read.all",
+        "policy.read.authenticationmethod",
+        "policy.read.conditionalaccess",
+        "policy.read.permissiongrant",
+        "policy.read.crosstenantaccess",
+        "userauthenticationmethod.read.all",
+        # Identity protection and reporting read-only scopes
+        "identityriskyuser.read.all",
+        "identityriskyserviceprincipal.read.all",
+        "reports.read.all",
+        "securityevents.read.all",
+    }
+)
+
+_ENTRA_P2_SERVICE_PLANS: frozenset[str] = frozenset(
+    {
+        "AAD_PREMIUM_P2",
+        "AAD_PREMIUM_P2_GOV",
+    }
+)
+_ENTRA_P2_SKU_PARTS: frozenset[str] = frozenset(
+    {
+        "AAD_PREMIUM_P2",
+        "EMSPREMIUM",
+        "SPE_E5",
+        "IDENTITY_THREAT_PROTECTION",
+        "MICROSOFT_ENTRA_SUITE",
+    }
+)
+_WORKLOAD_ID_SERVICE_PLANS: frozenset[str] = frozenset(
+    {
+        "AAD_WORKLOAD_IDENTITIES",
+        "WORKLOAD_IDENTITIES_P1",
+        "WORKLOAD_IDENTITIES_P2",
     }
 )
 
@@ -150,15 +214,13 @@ def extract_token_scopes(access_token: str) -> tuple[str, ...]:
 
 
 def is_write_or_broad_scope(scope: str) -> bool:
-    """Return True if a Microsoft Graph scope or app role permits write or management."""
+    """Return True if a Microsoft Graph scope or app role is not strictly approved read-only."""
     low = scope.strip().lower()
     if not low:
         return False
-    if low in _DISALLOWED_EXACT_SCOPES:
-        return True
-    if ".readwrite" in low or ".write" in low or ".manage" in low or ".fullcontrol" in low:
-        return True
-    return low.startswith("rolemanagement.")
+    if low.startswith(_GRAPH_SCOPE_PREFIX):
+        low = low[len(_GRAPH_SCOPE_PREFIX) :]
+    return low not in APPROVED_READ_ONLY_SCOPES
 
 
 def validate_readonly_token(
@@ -370,6 +432,7 @@ class ReadOnlyGraphClient:
 
         client_kwargs: dict[str, Any] = {
             "timeout": timeout_seconds,
+            "follow_redirects": False,
             "headers": {
                 "Authorization": f"Bearer {access_token}",
                 "Accept": "application/json",
@@ -393,18 +456,22 @@ class ReadOnlyGraphClient:
         if parsed.scheme != "https" or parsed.netloc.lower() != GRAPH_ALLOWED_HOST:
             raise GraphRequestError(f"Refusing to follow non-Graph URL host '{parsed.netloc}'.")
 
-    def get_json(
+    def _get_json_with_status(
         self,
         url: str,
         *,
         allow_graceful_statuses: frozenset[int] = frozenset(),
-    ) -> dict[str, Any] | None:
-        """Issue a GET request with 429/503/504 Retry-After and exponential backoff."""
+        extra_headers: dict[str, str] | None = None,
+    ) -> tuple[dict[str, Any] | None, int]:
+        """Issue a GET request and return ``(payload_or_none, status_code)``."""
         self._validate_graph_url(url)
 
         for attempt in range(self.max_retries + 1):
             try:
-                response = self._client.get(url)
+                if extra_headers:
+                    response = self._client.get(url, headers=extra_headers)
+                else:
+                    response = self._client.get(url)
             except Exception as exc:
                 if attempt >= self.max_retries:
                     raise GraphRequestError(
@@ -420,7 +487,7 @@ class ReadOnlyGraphClient:
                     f"Optional Microsoft Graph endpoint returned HTTP {status} "
                     f"({urlparse(url).path}); degrading gracefully."
                 )
-                return None
+                return None, status
 
             if status in _RETRYABLE_STATUS_CODES:
                 if attempt >= self.max_retries:
@@ -445,20 +512,37 @@ class ReadOnlyGraphClient:
                 raise GraphRequestError(
                     f"Unexpected non-object JSON payload from {urlparse(url).path}."
                 )
-            return payload
+            return payload, status
 
         raise GraphRequestError(f"Exceeded retry budget for {urlparse(url).path}.")
 
-    def get_paginated(
+    def get_json(
         self,
         url: str,
         *,
         allow_graceful_statuses: frozenset[int] = frozenset(),
-    ) -> list[dict[str, Any]]:
-        """Collect all pages from a Microsoft Graph collection via @odata.nextLink."""
+        extra_headers: dict[str, str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Issue a GET request with 429/503/504 Retry-After and exponential backoff."""
+        payload, _status = self._get_json_with_status(
+            url,
+            allow_graceful_statuses=allow_graceful_statuses,
+            extra_headers=extra_headers,
+        )
+        return payload
+
+    def _get_paginated_with_status(
+        self,
+        url: str,
+        *,
+        allow_graceful_statuses: frozenset[int] = frozenset(),
+        extra_headers: dict[str, str] | None = None,
+    ) -> tuple[list[dict[str, Any]], str]:
+        """Collect all pages and return ``(items, status_label)``."""
         items: list[dict[str, Any]] = []
         next_url: str | None = url
         pages = 0
+        truncated = False
 
         while next_url is not None:
             if pages >= self.max_pages:
@@ -466,13 +550,15 @@ class ReadOnlyGraphClient:
                     f"Reached --max-pages limit ({self.max_pages}) while paginating "
                     f"{urlparse(url).path}; remaining pages were not fetched."
                 )
+                truncated = True
                 break
-            payload = self.get_json(
+            payload, status = self._get_json_with_status(
                 next_url,
                 allow_graceful_statuses=allow_graceful_statuses,
+                extra_headers=extra_headers,
             )
             if payload is None:
-                return []
+                return [], f"http_{status}"
             page_items = payload.get("value")
             if isinstance(page_items, list):
                 items.extend(item for item in page_items if isinstance(item, dict))
@@ -480,18 +566,61 @@ class ReadOnlyGraphClient:
             next_url = str(raw_next) if isinstance(raw_next, str) and raw_next.strip() else None
             pages += 1
 
+        return items, ("truncated" if truncated else "collected")
+
+    def get_paginated(
+        self,
+        url: str,
+        *,
+        allow_graceful_statuses: frozenset[int] = frozenset(),
+        extra_headers: dict[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Collect all pages from a Microsoft Graph collection via @odata.nextLink."""
+        items, _status = self._get_paginated_with_status(
+            url,
+            allow_graceful_statuses=allow_graceful_statuses,
+            extra_headers=extra_headers,
+        )
         return items
+
+    @staticmethod
+    def _detect_licence_flags(raw_skus: list[dict[str, Any]]) -> tuple[bool, bool]:
+        """Detect Entra ID P2 and Workload Identities Premium from subscribedSkus."""
+        p2_enabled = False
+        workload_id_enabled = False
+        for sku in raw_skus:
+            part = str(sku.get("skuPartNumber") or "").upper()
+            capability = str(sku.get("capabilityStatus") or "Enabled")
+            if capability not in {"Enabled", "Warning"}:
+                continue
+            if part in _ENTRA_P2_SKU_PARTS:
+                p2_enabled = True
+            if "WORKLOAD_IDENTIT" in part or "ENTRA_WORKLOAD_ID" in part:
+                workload_id_enabled = True
+            for plan in sku.get("servicePlans") or []:
+                if not isinstance(plan, dict):
+                    continue
+                if str(plan.get("provisioningStatus") or "") != "Success":
+                    continue
+                plan_name = str(plan.get("servicePlanName") or "").upper()
+                if plan_name in _ENTRA_P2_SERVICE_PLANS:
+                    p2_enabled = True
+                if plan_name in _WORKLOAD_ID_SERVICE_PLANS or "WORKLOAD_IDENTIT" in plan_name:
+                    workload_id_enabled = True
+        return p2_enabled, workload_id_enabled
 
     def collect_snapshot(self, *, as_of_date: datetime | None = None) -> TenantSnapshot:
         """Collect read-only Entra ID data and normalise into a TenantSnapshot."""
         collection_ts = ensure_utc(as_of_date) if as_of_date is not None else datetime.now(UTC)
         assert collection_ts is not None
         collection_ts = collection_ts.replace(microsecond=0)
+        collection_status: dict[str, str] = {}
 
         # 1. Tenant metadata
-        orgs = self.get_paginated(
+        orgs, org_status = self._get_paginated_with_status(
             f"{GRAPH_V1_BASE}/organization?$select=id,displayName,verifiedDomains"
         )
+        collection_status["organization"] = org_status
         org = orgs[0] if orgs else {}
         tenant_id = str(org.get("id") or "00000000-0000-4000-8000-000000000000")
         tenant_name = str(org.get("displayName") or "Unknown Entra Tenant")
@@ -508,11 +637,27 @@ class ReadOnlyGraphClient:
                         primary_domain = str(dom["name"])
                         break
 
+        # 1b. Passive tenant licence detection via subscribedSkus (graceful on 403/404)
+        raw_skus, skus_status = self._get_paginated_with_status(
+            f"{GRAPH_V1_BASE}/subscribedSkus?$select=skuPartNumber,capabilityStatus,servicePlans",
+            allow_graceful_statuses=frozenset({403, 404}),
+        )
+        entra_p2_enabled: bool | None = None
+        workload_id_premium_enabled: bool | None = None
+        if skus_status in {"collected", "truncated"}:
+            collection_status["subscribed_skus"] = skus_status
+            entra_p2_enabled, workload_id_premium_enabled = self._detect_licence_flags(raw_skus)
+        else:
+            collection_status["subscribed_skus"] = "unavailable"
+
         # 2. Privileged directory role memberships
         user_roles: dict[str, list[str]] = {}
-        raw_roles = self.get_paginated(
+        raw_roles, roles_status = self._get_paginated_with_status(
             f"{GRAPH_V1_BASE}/directoryRoles?$expand=members($select=id)",
             allow_graceful_statuses=frozenset({403, 404}),
+        )
+        collection_status["directory_roles"] = (
+            roles_status if roles_status in {"collected", "truncated"} else "unavailable"
         )
         for role in raw_roles:
             role_name = str(role.get("displayName") or "").strip()
@@ -528,15 +673,18 @@ class ReadOnlyGraphClient:
             "$select=id,userPrincipalName,displayName,accountEnabled,department,signInActivity"
             "&$top=999"
         )
-        raw_users = self.get_paginated(
+        raw_users, users_status = self._get_paginated_with_status(
             users_url,
             allow_graceful_statuses=frozenset({400, 403}),
         )
-        if not raw_users and any("users" in w for w in self.warnings):
-            raw_users = self.get_paginated(
+        if users_status not in {"collected", "truncated"}:
+            raw_users, users_status = self._get_paginated_with_status(
                 f"{GRAPH_V1_BASE}/users?"
                 "$select=id,userPrincipalName,displayName,accountEnabled,department&$top=999"
             )
+            collection_status["users"] = f"{users_status}_no_signin_activity"
+        else:
+            collection_status["users"] = users_status
 
         users: list[HumanUser] = []
         seen_ids: set[str] = set()
@@ -569,10 +717,13 @@ class ReadOnlyGraphClient:
             )
 
         # 4. Applications (for credential merging onto local service principals)
-        raw_apps = self.get_paginated(
+        raw_apps, apps_status = self._get_paginated_with_status(
             f"{GRAPH_V1_BASE}/applications?"
             "$select=id,appId,passwordCredentials,keyCredentials,signInAudience&$top=999",
             allow_graceful_statuses=frozenset({403, 404}),
+        )
+        collection_status["applications"] = (
+            apps_status if apps_status in {"collected", "truncated"} else "unavailable"
         )
         app_by_app_id: dict[str, dict[str, Any]] = {}
         for app_obj in raw_apps:
@@ -582,10 +733,16 @@ class ReadOnlyGraphClient:
 
         # 5. Beta service principal sign-in activity (graceful on 403/404)
         sp_last_signin_by_app_id: dict[str, datetime] = {}
-        raw_sp_activity = self.get_paginated(
+        raw_sp_activity, sp_activity_status = self._get_paginated_with_status(
             f"{GRAPH_BETA_BASE}/reports/servicePrincipalSignInActivities?$top=999",
             allow_graceful_statuses=frozenset({403, 404}),
         )
+        sign_in_telemetry_available = sp_activity_status in {"collected", "truncated"}
+        if sign_in_telemetry_available:
+            collection_status["sp_sign_in_activities"] = sp_activity_status
+        else:
+            collection_status["sp_sign_in_activities"] = "telemetry_unavailable"
+
         for activity in raw_sp_activity:
             app_id = str(activity.get("appId") or "").strip()
             last_act = activity.get("lastSignInActivity")
@@ -594,12 +751,35 @@ class ReadOnlyGraphClient:
                 if ts is not None:
                     sp_last_signin_by_app_id[app_id] = ts
 
-        # 6. Beta Entra Agent ID / Agent Blueprints (graceful on 400/403/404)
-        raw_agents = self.get_paginated(
+        # 6. Beta Entra Agent ID / Agent Blueprints (with $expand=owners,sponsors and fallback)
+        agent_headers = {"ConsistencyLevel": "eventual"}
+        raw_agents, agent_status = self._get_paginated_with_status(
             f"{GRAPH_BETA_BASE}/servicePrincipals?"
-            "$filter=isof('microsoft.graph.agentIdentity')&$top=999",
-            allow_graceful_statuses=frozenset({400, 403, 404}),
+            "$filter=isof('microsoft.graph.agentIdentity')"
+            "&$expand=owners,sponsors&$count=true&$top=999",
+            allow_graceful_statuses=frozenset({400, 403, 404, 501}),
+            extra_headers=agent_headers,
         )
+        if agent_status in {"http_400", "http_501"}:
+            self.warnings.append(
+                "Beta agent identity query with $expand=owners,sponsors failed; "
+                "retrying without $expand (owners and sponsors may be omitted)."
+            )
+            raw_agents, fallback_status = self._get_paginated_with_status(
+                f"{GRAPH_BETA_BASE}/servicePrincipals?"
+                "$filter=isof('microsoft.graph.agentIdentity')&$count=true&$top=999",
+                allow_graceful_statuses=frozenset({400, 403, 404, 501}),
+                extra_headers=agent_headers,
+            )
+            if fallback_status in {"collected", "truncated"}:
+                collection_status["agent_identities"] = "degraded_no_expand"
+            else:
+                collection_status["agent_identities"] = "unavailable"
+        elif agent_status in {"collected", "truncated"}:
+            collection_status["agent_identities"] = agent_status
+        else:
+            collection_status["agent_identities"] = "unavailable"
+
         agent_ids: set[str] = set()
         agent_blueprints: list[AgentBlueprint] = []
         for ag in raw_agents:
@@ -657,13 +837,14 @@ class ReadOnlyGraphClient:
             )
 
         # 7. Service Principals and Managed Identities
-        raw_sps = self.get_paginated(
+        raw_sps, sps_status = self._get_paginated_with_status(
             f"{GRAPH_V1_BASE}/servicePrincipals?"
             "$select=id,appId,displayName,servicePrincipalType,accountEnabled,"
             "verifiedPublisher,appOwnerOrganizationId,tags,passwordCredentials,"
-            "keyCredentials,signInAudience,createdDateTime,appRoles"
+            "keyCredentials,signInAudience,createdDateTime,appRoles,alternativeNames"
             "&$expand=owners($select=id)&$top=999"
         )
+        collection_status["service_principals"] = sps_status
 
         # Build appRoleId -> appRoleValue lookup from resource service principals
         app_role_lookup: dict[tuple[str, str], str] = {}
@@ -775,9 +956,12 @@ class ReadOnlyGraphClient:
             )
 
         # 8. OAuth2 permission grants
-        raw_grants = self.get_paginated(
+        raw_grants, grants_status = self._get_paginated_with_status(
             f"{GRAPH_V1_BASE}/oauth2PermissionGrants?$top=999",
             allow_graceful_statuses=frozenset({403, 404}),
+        )
+        collection_status["oauth2_permission_grants"] = (
+            grants_status if grants_status in {"collected", "truncated"} else "unavailable"
         )
         oauth_grants: list[OAuth2PermissionGrant] = []
         for g in raw_grants:
@@ -840,6 +1024,10 @@ class ReadOnlyGraphClient:
             as_of_date=collection_ts,
             source_mode="microsoft_graph",
             schema_version="1.0.0",
+            sign_in_telemetry_available=sign_in_telemetry_available,
+            entra_p2_enabled=entra_p2_enabled,
+            workload_id_premium_enabled=workload_id_premium_enabled,
+            collection_status=collection_status,
         )
         return TenantSnapshot(
             metadata=metadata,

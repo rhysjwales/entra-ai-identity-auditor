@@ -155,7 +155,7 @@ def verify_ledger(audit_log: Path) -> LedgerVerificationResult:
             )
             break
 
-        recomputed_hash = compute_entry_hash(record)
+        recomputed_hash = compute_entry_hash(parsed)
         if record.entry_hash != recomputed_hash:
             issues.append(
                 LedgerVerificationIssue(

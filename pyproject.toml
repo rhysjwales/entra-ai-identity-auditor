@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "entra-ai-identity-auditor"
-version = "1.2.0"
+version = "1.3.0"
 description = "Offline-first Microsoft Entra ID AI agent and non-human identity (NHI) threat auditor."
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from entra_ai_audit import __version__
 from entra_ai_audit.engine.graph_builder import build_permission_graph
-from entra_ai_audit.engine.rules import evaluate_all_rules
+from entra_ai_audit.engine.rules import evaluate_rules_with_status
 from entra_ai_audit.engine.scoring import calculate_risk_summary
 from entra_ai_audit.mappings import STANDARDS_NOTE
 from entra_ai_audit.models.entities import ensure_utc
@@ -20,7 +20,9 @@ def run_audit(
 ) -> AuditReport:
     """Execute the deterministic Stage 1 detection and scoring pipeline."""
     adjacency = build_permission_graph(snapshot)
-    findings = evaluate_all_rules(snapshot, adjacency, max_depth=max_depth)
+    findings, check_evaluations = evaluate_rules_with_status(
+        snapshot, adjacency, max_depth=max_depth
+    )
     risk_summary = calculate_risk_summary(findings)
 
     inventory = InventorySummary(
@@ -51,5 +53,10 @@ def run_audit(
         inventory=inventory,
         risk_summary=risk_summary,
         findings=findings,
+        check_evaluations=check_evaluations,
+        sign_in_telemetry_available=snapshot.metadata.sign_in_telemetry_available,
+        entra_p2_enabled=snapshot.metadata.entra_p2_enabled,
+        workload_id_premium_enabled=snapshot.metadata.workload_id_premium_enabled,
+        collection_status=dict(snapshot.metadata.collection_status),
         standards_note=STANDARDS_NOTE,
     )
