@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from entra_ai_audit.ingest.normalise import coerce_text, parse_iso_datetime
 from entra_ai_audit.models.entities import (
     AgentBlueprint,
     Credential,
@@ -164,15 +165,12 @@ def _import_msal() -> Any:
 
 
 def _parse_iso_datetime(value: Any) -> datetime | None:
-    if not value or not isinstance(value, str):
-        return None
-    normalised = value.strip()
-    if normalised.endswith("Z"):
-        normalised = f"{normalised[:-1]}+00:00"
-    try:
-        return ensure_utc(datetime.fromisoformat(normalised))
-    except ValueError:
-        return None
+    return parse_iso_datetime(value)
+
+
+def _credential_list(raw_entity: dict[str, Any], field_name: str) -> list[Any]:
+    raw_value = raw_entity.get(field_name)
+    return raw_value if isinstance(raw_value, list) else []
 
 
 def decode_jwt_claims(access_token: str) -> dict[str, Any]:
@@ -347,38 +345,40 @@ def acquire_access_token(
 
 def _extract_credentials(raw_entity: dict[str, Any]) -> list[Credential]:
     creds: list[Credential] = []
-    for raw_secret in raw_entity.get("passwordCredentials") or []:
+    for raw_secret in _credential_list(raw_entity, "passwordCredentials"):
         if not isinstance(raw_secret, dict):
             continue
         start_dt = _parse_iso_datetime(raw_secret.get("startDateTime"))
         end_dt = _parse_iso_datetime(raw_secret.get("endDateTime"))
-        key_id = str(raw_secret.get("keyId") or "").strip()
+        key_id = coerce_text(raw_secret.get("keyId"))
+        custom_key = raw_secret.get("customKeyIdentifier")
         if key_id and start_dt and end_dt and end_dt > start_dt:
             creds.append(
                 Credential(
                     key_id=key_id,
-                    display_name=str(raw_secret.get("displayName") or ""),
+                    display_name=coerce_text(raw_secret.get("displayName")),
                     credential_type=CredentialType.SECRET,
                     start_date_time=start_dt,
                     end_date_time=end_dt,
-                    custom_key_identifier=raw_secret.get("customKeyIdentifier"),
+                    custom_key_identifier=custom_key if isinstance(custom_key, str) else None,
                 )
             )
-    for raw_key in raw_entity.get("keyCredentials") or []:
+    for raw_key in _credential_list(raw_entity, "keyCredentials"):
         if not isinstance(raw_key, dict):
             continue
         start_dt = _parse_iso_datetime(raw_key.get("startDateTime"))
         end_dt = _parse_iso_datetime(raw_key.get("endDateTime"))
-        key_id = str(raw_key.get("keyId") or "").strip()
+        key_id = coerce_text(raw_key.get("keyId"))
+        custom_key = raw_key.get("customKeyIdentifier")
         if key_id and start_dt and end_dt and end_dt > start_dt:
             creds.append(
                 Credential(
                     key_id=key_id,
-                    display_name=str(raw_key.get("displayName") or ""),
+                    display_name=coerce_text(raw_key.get("displayName")),
                     credential_type=CredentialType.CERTIFICATE,
                     start_date_time=start_dt,
                     end_date_time=end_dt,
-                    custom_key_identifier=raw_key.get("customKeyIdentifier"),
+                    custom_key_identifier=custom_key if isinstance(custom_key, str) else None,
                 )
             )
     return creds
@@ -622,8 +622,8 @@ class ReadOnlyGraphClient:
         )
         collection_status["organization"] = org_status
         org = orgs[0] if orgs else {}
-        tenant_id = str(org.get("id") or "00000000-0000-4000-8000-000000000000")
-        tenant_name = str(org.get("displayName") or "Unknown Entra Tenant")
+        tenant_id = coerce_text(org.get("id"), "00000000-0000-4000-8000-000000000000")
+        tenant_name = coerce_text(org.get("displayName"), "Unknown Entra Tenant")
         primary_domain = "unknown.example"
         verified_domains = org.get("verifiedDomains") or []
         if isinstance(verified_domains, list):
@@ -689,9 +689,9 @@ class ReadOnlyGraphClient:
         users: list[HumanUser] = []
         seen_ids: set[str] = set()
         for u in raw_users:
-            uid = str(u.get("id") or "").strip()
-            upn = str(u.get("userPrincipalName") or "").strip()
-            display_name = str(u.get("displayName") or upn or uid).strip()
+            uid = coerce_text(u.get("id"))
+            upn = coerce_text(u.get("userPrincipalName"))
+            display_name = coerce_text(u.get("displayName"), upn or uid)
             if not uid or len(upn) < 3 or uid in seen_ids:
                 continue
             seen_ids.add(uid)
@@ -711,7 +711,7 @@ class ReadOnlyGraphClient:
                     account_enabled=bool(u.get("accountEnabled", True)),
                     is_privileged=len(roles) > 0,
                     directory_roles=roles,
-                    department=str(u.get("department") or ""),
+                    department=coerce_text(u.get("department")),
                     last_sign_in_date_time=last_sign_in,
                 )
             )
@@ -815,7 +815,7 @@ class ReadOnlyGraphClient:
                     id=ag_id,
                     blueprint_id=str(ag.get("agentIdentityBlueprintId") or ag_id),
                     app_id=app_id,
-                    display_name=str(ag.get("displayName") or ag_id),
+                    display_name=coerce_text(ag.get("displayName"), ag_id),
                     publisher_verified=is_verified,
                     trust_tier=TrustTier.VERIFIED if is_verified else TrustTier.UNVERIFIED,
                     parent_principal_id=(
@@ -867,7 +867,7 @@ class ReadOnlyGraphClient:
             seen_ids.add(sp_id)
 
             app_id = str(sp.get("appId") or sp_id)
-            display_name = str(sp.get("displayName") or app_id)
+            display_name = coerce_text(sp.get("displayName"), app_id)
             sp_type = str(sp.get("servicePrincipalType") or "Application")
             owner_ids = tuple(
                 sorted(
@@ -914,8 +914,8 @@ class ReadOnlyGraphClient:
                 verified_pub.get("verifiedPublisherId")
             )
             publisher_name = (
-                str(verified_pub["displayName"])
-                if isinstance(verified_pub, dict) and verified_pub.get("displayName")
+                coerce_text(verified_pub.get("displayName")) or None
+                if isinstance(verified_pub, dict)
                 else None
             )
             raw_tags = [str(t) for t in (sp.get("tags") or []) if isinstance(t, str)]

@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from entra_ai_audit.ingest.normalise import normalise_snapshot_payload
 from entra_ai_audit.models.entities import ensure_utc
 from entra_ai_audit.models.snapshot import TenantSnapshot
 
@@ -107,7 +108,8 @@ def load_snapshot(
             raise SnapshotLoadError(
                 f"Metadata file '{metadata_file}' must contain a top-level JSON object."
             )
-        collection_status = dict(metadata_raw.get("collection_status") or {})
+        raw_status = metadata_raw.get("collection_status")
+        collection_status = dict(raw_status) if isinstance(raw_status, dict) else {}
         payload = {"metadata": {**metadata_raw, "collection_status": collection_status}}
         for field_name, filename in COLLECTION_FILES:
             file_path = input_path / filename
@@ -126,9 +128,12 @@ def load_snapshot(
         raise SnapshotLoadError(f"Input path is neither a file nor directory: '{input_path}'")
 
     try:
+        payload = normalise_snapshot_payload(payload)
         snapshot = TenantSnapshot.model_validate(payload)
     except ValidationError as exc:
         raise SnapshotLoadError(f"Tenant snapshot validation failed: {exc}") from exc
+    except ValueError as exc:
+        raise SnapshotLoadError(str(exc)) from exc
 
     if as_of_override is not None:
         normalised = ensure_utc(as_of_override)

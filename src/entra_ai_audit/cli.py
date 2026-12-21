@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 from rich.markup import escape as rich_escape
 from rich.table import Table
@@ -27,6 +28,7 @@ from entra_ai_audit.ingest.loader import (
     load_remediated_snapshot,
     load_snapshot,
 )
+from entra_ai_audit.ingest.normalise import parse_iso_datetime
 from entra_ai_audit.ingest.snapshot_writer import write_snapshot
 from entra_ai_audit.models.enums import (
     ResetTier,
@@ -118,13 +120,10 @@ def _parse_fail_on(raw_fail_on: str, *, flag_name: str = "--fail-on") -> Severit
 def _parse_as_of(raw_as_of: str | None) -> datetime | None:
     if raw_as_of is None:
         return None
-    normalised = raw_as_of.strip()
-    if normalised.endswith("Z"):
-        normalised = f"{normalised[:-1]}+00:00"
-    try:
-        return datetime.fromisoformat(normalised)
-    except ValueError as exc:
-        raise ValueError(f"Invalid --as-of ISO-8601 timestamp '{raw_as_of}': {exc}") from exc
+    parsed = parse_iso_datetime(raw_as_of)
+    if parsed is None:
+        raise ValueError(f"Invalid --as-of ISO-8601 timestamp '{raw_as_of}'.")
+    return parsed
 
 
 def _write_reports(
@@ -385,7 +384,14 @@ def _execute_pipeline(
             snapshot = load_snapshot(input_path, as_of_override=as_of_dt)
         report = run_audit(snapshot, packs=selected_packs)
         written = _write_reports(report, out_dir, selected_formats)
-    except (SnapshotLoadError, ValueError, OSError) as exc:
+    except (
+        SnapshotLoadError,
+        ValidationError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        OSError,
+    ) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
         return 1
 
@@ -471,7 +477,14 @@ def _execute_graph_pipeline(
     except (GraphDependencyError, GraphAuthError, GraphPermissionGuardrailError) as exc:
         err_console.print(f"[red]Graph Error:[/red] {rich_escape(str(exc))}")
         return 4
-    except (GraphRequestError, ValueError, OSError) as exc:
+    except (
+        GraphRequestError,
+        ValidationError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        OSError,
+    ) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
         return 1
 
@@ -805,7 +818,15 @@ def diff(
 
         diff_report = compute_diff(baseline_report, current_report, packs=selected_packs)
         written = _write_diff_reports(diff_report, out, selected_formats)
-    except (DiffLoadError, SnapshotLoadError, ValueError, OSError) as exc:
+    except (
+        DiffLoadError,
+        SnapshotLoadError,
+        ValidationError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        OSError,
+    ) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
         raise typer.Exit(1) from exc
 
