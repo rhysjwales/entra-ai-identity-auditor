@@ -1,0 +1,28 @@
+[
+  {
+    "id": "30000000-0000-4000-8000-000000000001",
+    "app_id": "3a000000-0000-4000-8000-000000000001",
+    "display_name": "Data Warehouse Pipeline MI",
+    "identity_type": "UserAssigned",
+    "azure_resource_id": "/subscriptions/00000000-0000-4000-8000-000000000101/resourceGroups/rg-svl-data-uk/providers/Microsoft.ManagedIdentity/userAssignedIdentities/mi-dwh-pipeline",
+    "account_enabled": true,
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "created_date_time": "2025-04-12T00:00:00Z",
+    "last_sign_in_date_time": "2026-06-28T12:00:00Z"
+  },
+  {
+    "id": "30000000-0000-4000-8000-000000000002",
+    "app_id": "3a000000-0000-4000-8000-000000000002",
+    "display_name": "Key Vault Telemetry Reader MI",
+    "identity_type": "SystemAssigned",
+    "azure_resource_id": "/subscriptions/00000000-0000-4000-8000-000000000101/resourceGroups/rg-svl-sec-uk/providers/Microsoft.Web/sites/app-telemetry-reader",
+    "account_enabled": true,
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "created_date_time": "2025-07-01T00:00:00Z",
+    "last_sign_in_date_time": "2026-06-28T12:30:00Z"
+  }
+]

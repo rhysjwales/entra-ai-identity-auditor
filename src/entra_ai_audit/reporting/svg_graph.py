@@ -1,6 +1,7 @@
 """Pure-Python deterministic inline SVG renderers for risk gauge and attack-path graphs."""
 
 import math
+from collections import defaultdict
 from collections.abc import Sequence
 from html import escape
 
@@ -16,11 +17,86 @@ GRADE_COLOURS: dict[str, str] = {
     "F": "#b91c1c",
 }
 
+LEGEND_PALETTE: tuple[tuple[str, str], ...] = (
+    ("#b91c1c", "Critical Subject"),
+    ("#c2410c", "High-Risk Subject"),
+    ("#1d4ed8", "Delegation Bridge / SP"),
+    ("#334155", "High-Privilege Permission"),
+    ("#475569", "Other Principal"),
+)
 
-def _truncate(text: str, max_len: int = 28) -> str:
-    if len(text) <= max_len:
-        return text
-    return f"{text[: max_len - 3]}..."
+Rect = tuple[float, float, float, float]  # (x1, y1, x2, y2)
+
+
+def _wrap_text(text: str, max_chars: int = 28) -> list[str]:
+    """Wrap an entity or permission label onto 1 to 3 lines without ellipsis truncation."""
+    if ": " in text:
+        prefix, suffix = text.split(": ", 1)
+        first_line = f"{prefix}:"
+        if len(suffix) <= max_chars + 8:
+            return [first_line, suffix]
+        # Split very long dotted permission suffix cleanly at dot boundaries
+        parts = suffix.split(".")
+        lines: list[str] = [first_line]
+        current = ""
+        for idx, part in enumerate(parts):
+            token = part if idx == 0 else f".{part}"
+            if current and len(current) + len(token) > max_chars + 6:
+                lines.append(current)
+                current = token.lstrip(".")
+            else:
+                current += token
+        if current:
+            lines.append(current)
+        return lines
+
+    if len(text) <= max_chars:
+        return [text]
+
+    words = text.split()
+    if len(words) == 1:
+        # Single long token: split at dot, hyphen, or chunk boundary
+        for sep in (".", "-", "_"):
+            if sep in text:
+                segments = text.split(sep)
+                out: list[str] = []
+                cur = ""
+                for seg in segments:
+                    cand = seg if not cur else f"{cur}{sep}{seg}"
+                    if cur and len(cand) > max_chars:
+                        out.append(f"{cur}{sep}")
+                        cur = seg
+                    else:
+                        cur = cand
+                if cur:
+                    out.append(cur)
+                if len(out) <= 3:
+                    return out
+        return [text[i : i + max_chars] for i in range(0, len(text), max_chars)]
+
+    # Balance words across 2 lines when possible so lines look visually even
+    lines = []
+    current_line = ""
+    for word in words:
+        candidate = word if not current_line else f"{current_line} {word}"
+        if current_line and len(candidate) > max_chars:
+            lines.append(current_line)
+            current_line = word
+        else:
+            current_line = candidate
+    if current_line:
+        lines.append(current_line)
+    return lines
+
+
+def _rects_overlap(a: Rect, b: Rect, margin: float = 0.0) -> bool:
+    """Return True if two axis-aligned rectangles overlap (including margin)."""
+    return not (
+        a[2] + margin <= b[0]
+        or b[2] + margin <= a[0]
+        or a[3] + margin <= b[1]
+        or b[3] + margin <= a[1]
+    )
 
 
 def render_risk_gauge_svg(score: int, grade: str, posture_rating: str) -> str:
@@ -64,21 +140,129 @@ def _node_fill(
     high_subjects: set[str],
     bridge_nodes: set[str],
 ) -> tuple[str, str]:
-    """Return (fill_hex, stroke_hex) for a graph node."""
+    """Return (fill_hex, stroke_hex) matching the rendered graph legend."""
     if is_target_perm:
         return "#334155", "#0f172a"
+    if node_id in bridge_nodes:
+        return "#1d4ed8", "#1e3a8a"
     if node_id in critical_subjects:
         return "#b91c1c", "#7f1d1d"
     if node_id in high_subjects:
         return "#c2410c", "#7c2d12"
-    if node_id in bridge_nodes or node_type == PrincipalType.SERVICE_PRINCIPAL:
+    if node_type == PrincipalType.SERVICE_PRINCIPAL:
         return "#1d4ed8", "#1e3a8a"
     return "#475569", "#1e293b"
 
 
+def _find_clear_corridor_y(
+    preferred_y: float,
+    blocked_intervals: list[tuple[float, float]],
+    used_lanes: list[float],
+    min_y: float,
+    max_y: float,
+    lane_spacing: float = 16.0,
+) -> float:
+    """Select a horizontal corridor Y clear of intermediate node boxes and prior lanes."""
+    # Sort and merge blocked Y intervals
+    merged: list[tuple[float, float]] = []
+    for lo, hi in sorted(blocked_intervals):
+        if merged and lo <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+        else:
+            merged.append((lo, hi))
+
+    def _is_blocked(y: float) -> bool:
+        return any(lo < y < hi for lo, hi in merged)
+
+    def _conflicts_lane(y: float) -> bool:
+        return any(abs(y - existing) < lane_spacing - 0.5 for existing in used_lanes)
+
+    # Probe outward from preferred_y in fine steps
+    for step in range(0, 120):
+        offsets = [0.0] if step == 0 else [step * 8.0, -step * 8.0]
+        for dy in offsets:
+            cand = preferred_y + dy
+            if cand < min_y:
+                continue
+            if not _is_blocked(cand) and not _conflicts_lane(cand):
+                return cand
+
+    # Fallback: strictly below all blocked boxes and max_y
+    lowest_blocked = max((hi for _lo, hi in merged), default=max_y)
+    cand = max(lowest_blocked + 12.0, preferred_y)
+    while _conflicts_lane(cand):
+        cand += lane_spacing
+    return cand
+
+
+def _place_pill(
+    preferred_points: Sequence[tuple[float, float]],
+    pill_w: float,
+    pill_h: float,
+    node_rects: Sequence[Rect],
+    placed_pills: Sequence[Rect],
+    min_x: float,
+    max_x: float,
+    min_y: float,
+) -> tuple[float, float]:
+    """Find a collision-free centre (cx, cy) for an edge label pill badge."""
+    node_margin = 6.0
+    pill_margin = 6.0
+
+    def _valid(cx: float, cy: float) -> bool:
+        if cx - pill_w / 2.0 < min_x or cx + pill_w / 2.0 > max_x:
+            return False
+        if cy - pill_h / 2.0 < min_y:
+            return False
+        rect: Rect = (
+            cx - pill_w / 2.0,
+            cy - pill_h / 2.0,
+            cx + pill_w / 2.0,
+            cy + pill_h / 2.0,
+        )
+        if any(_rects_overlap(rect, nrect, node_margin) for nrect in node_rects):
+            return False
+        return not any(_rects_overlap(rect, prect, pill_margin) for prect in placed_pills)
+
+    # First try exact preferred anchor points, then vertical offsets from each
+    vertical_offsets = (
+        0.0,
+        -12.0,
+        12.0,
+        -24.0,
+        24.0,
+        -36.0,
+        36.0,
+        -48.0,
+        48.0,
+        -64.0,
+        64.0,
+        -84.0,
+        84.0,
+        104.0,
+        -104.0,
+        126.0,
+        148.0,
+        170.0,
+    )
+    for dy in vertical_offsets:
+        for px, py in preferred_points:
+            if _valid(px, py + dy):
+                return px, py + dy
+
+    # Guaranteed fallback below all existing elements
+    base_x = max(min_x + pill_w / 2.0, min(max_x - pill_w / 2.0, preferred_points[0][0]))
+    lowest_y = max(
+        [r[3] for r in node_rects] + [r[3] for r in placed_pills] + [min_y],
+    )
+    cand_y = lowest_y + pill_h / 2.0 + 12.0
+    while not _valid(base_x, cand_y):
+        cand_y += pill_h + 6.0
+    return base_x, cand_y
+
+
 def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
     """Render a deterministic layered inline SVG attack-path and blast-radius graph."""
-    # Gather unique attack edges from relevant findings
     raw_edges: list[PermissionEdge] = []
     seen_edge_keys: set[tuple[str, str, str, str, str]] = set()
     critical_subjects: set[str] = set()
@@ -116,9 +300,6 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
             "</text></svg>"
         )
 
-    # Split edges into delegation edges and permission terminal edges.
-    # Terminal permission nodes are keyed as (resource_id, permission) so distinct
-    # high-privilege permissions remain legible in the rightmost column.
     nodes: dict[str, tuple[str, PrincipalType, bool]] = {}
     graph_links: list[tuple[str, str, str, bool]] = []
     delegation_sources: set[str] = set()
@@ -134,9 +315,9 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
             if edge.edge_type == EdgeType.DELEGATES_TO_PARENT:
                 bridge_nodes.add(edge.target_id)
             label = (
-                "DERIVES_FROM"
+                "DERIVES FROM"
                 if edge.edge_type == EdgeType.DERIVES_FROM_BLUEPRINT
-                else "DELEGATES_TO"
+                else "DELEGATES TO"
             )
             graph_links.append((edge.source_id, edge.target_id, label, True))
         else:
@@ -145,18 +326,17 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
             nodes.setdefault(perm_node_id, (perm_label, PrincipalType.RESOURCE_API, True))
             if edge.edge_type == EdgeType.HAS_OAUTH_GRANT:
                 label = (
-                    "ALL_PRINCIPALS"
+                    "ALL PRINCIPALS"
                     if edge.consent_type == ConsentType.ALL_PRINCIPALS
-                    else "OAUTH_GRANT"
+                    else "OAUTH GRANT"
                 )
             else:
-                label = "APP_ROLE"
+                label = "APP ROLE"
             graph_links.append((edge.source_id, perm_node_id, label, edge.is_privileged))
 
-    # Deduplicate rendered links deterministically
     unique_links = sorted(set(graph_links))
 
-    # Assign nodes to deterministic columns (0: Entry, 1: Intermediate/Workloads, 2: Targets)
+    # Assign nodes to deterministic columns
     col_map: dict[str, int] = {}
     for node_id, (_label, ntype, is_perm) in nodes.items():
         if is_perm:
@@ -172,8 +352,6 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
         else:
             col_map[node_id] = 1
 
-    # If a link connects two nodes in column 1 (e.g. Blueprint -> Parent SP),
-    # expand cleanly to 4 columns by shifting pure bridge targets to column 2 and permissions to 3.
     has_col1_internal = any(
         col_map[src] == 1 and col_map[tgt] == 1 for src, tgt, _lbl, _priv in unique_links
     )
@@ -185,11 +363,34 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
                 col_map[node_id] = 2
 
     num_cols = max(col_map.values()) + 1
+    target_col = num_cols - 1
+
+    # Topology-aware ordering within each column to minimise edge crossings:
+    # - In col 0, delegation-chain entries first (top), direct-to-target entries after (bottom).
+    # - In col 1, nodes receiving edges from col 0 first, standalone workloads after.
+    outgoing_by_node: dict[str, list[str]] = defaultdict(list)
+    incoming_by_node: dict[str, list[str]] = defaultdict(list)
+    for src, tgt, _lbl, _priv in unique_links:
+        outgoing_by_node[src].append(tgt)
+        incoming_by_node[tgt].append(src)
+
+    def _col_sort_key(nid: str) -> tuple[int, int, str, str]:
+        col = col_map[nid]
+        name = nodes[nid][0]
+        if col == 0:
+            has_next_col = any(col_map[t] == 1 for t in outgoing_by_node.get(nid, ()))
+            return (0 if has_next_col else 1, 0, name, nid)
+        if col == 1:
+            has_prev_col = any(col_map[s] == 0 for s in incoming_by_node.get(nid, ()))
+            has_bridge_out = any(1 < col_map[t] < target_col for t in outgoing_by_node.get(nid, ()))
+            return (0 if has_prev_col else 1, 0 if has_bridge_out else 1, name, nid)
+        return (0, 0, name, nid)
+
     columns: list[list[str]] = [[] for _ in range(num_cols)]
-    for node_id in sorted(nodes, key=lambda nid: (col_map[nid], nodes[nid][0], nid)):
+    for node_id in sorted(nodes, key=lambda nid: (col_map[nid], _col_sort_key(nid))):
         columns[col_map[node_id]].append(node_id)
 
-    # Cap displayed nodes cleanly for very large tenants (e.g. 500-entity scale tests)
+    # Cap displayed nodes cleanly for very large tenants
     max_per_col = 14
     truncated_count = 0
     for idx in range(num_cols):
@@ -202,19 +403,263 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
         lnk for lnk in unique_links if lnk[0] in visible_nodes and lnk[1] in visible_nodes
     ]
 
-    # Geometry constants
-    node_w = 205 if num_cols == 4 else 240
-    node_h = 40
-    col_gap = 58 if num_cols == 4 else 90
-    pad_x = 24
-    header_h = 44
-    row_gap = 20
-    legend_h = 50
+    # Geometry constants: generous card width and inter-column gutters for zero overlap
+    node_w = 266.0 if num_cols == 4 else 290.0
+    col_gap = 140.0 if num_cols == 4 else 156.0
+    pad_x = 28.0
+    header_h = 56.0
+    row_gap = 26.0
+    legend_h = 56.0
 
-    max_rows = max((len(col) for col in columns), default=1)
+    # Pre-wrap every visible node label and compute its exact box height
+    node_lines: dict[str, list[str]] = {}
+    node_heights: dict[str, float] = {}
+    max_chars_per_line = 28 if num_cols == 4 else 32
+    for nid in visible_nodes:
+        label = nodes[nid][0]
+        wrapped = _wrap_text(label, max_chars=max_chars_per_line)
+        node_lines[nid] = wrapped
+        if len(wrapped) == 1:
+            node_heights[nid] = 52.0
+        elif len(wrapped) == 2:
+            node_heights[nid] = 64.0
+        else:
+            node_heights[nid] = 52.0 + (len(wrapped) - 1) * 15.0
+
+    # Vertical placement by horizontal bands:
+    # 1. Place intermediate columns (1..target_col-1) top-aligned from header_h so their
+    #    chain heads align horizontally with col 0's chain heads, leaving an open corridor
+    #    below intermediate nodes for direct col 0 -> target_col edges.
+    positions: dict[str, tuple[float, float]] = {}
+
+    # Place col 1..target_col-1 first
+    intermediate_bottom = header_h
+    for col_idx in range(1, target_col):
+        col_x = pad_x + col_idx * (node_w + col_gap)
+        cur_y = header_h
+        for nid in columns[col_idx]:
+            positions[nid] = (col_x, cur_y)
+            cur_y += node_heights[nid] + row_gap
+        if columns[col_idx]:
+            intermediate_bottom = max(intermediate_bottom, cur_y - row_gap)
+
+    # Place col 0: delegation-chain entries start at header_h; direct-to-target entries start
+    # cleanly below intermediate_bottom (when there are intermediate nodes) so skip-edges flow
+    # straight through open space without crossing intermediate cards.
+    col0_x = pad_x
+    cur_y = header_h
+    direct_band_started = False
+    for nid in columns[0]:
+        connects_to_intermediate = any(
+            0 < col_map[t] < target_col for t in outgoing_by_node.get(nid, ()) if t in visible_nodes
+        )
+        if (
+            not connects_to_intermediate
+            and not direct_band_started
+            and intermediate_bottom > header_h
+        ):
+            cur_y = max(cur_y, intermediate_bottom + row_gap + 10.0)
+            direct_band_started = True
+        positions[nid] = (col0_x, cur_y)
+        cur_y += node_heights[nid] + row_gap
+
+    # Re-order target column by barycenter of incoming visible sources' vertical centres
+    # so target cards sit close to their primary sources and edge crossings stay minimal.
+    def _target_barycenter(nid: str) -> tuple[float, float, str]:
+        sources = [s for s in incoming_by_node.get(nid, ()) if s in positions]
+        if not sources:
+            return (1e9, 0.0, nodes[nid][0])
+        # Weight highest-column source slightly more so adjacent-column bridges stay straight
+        weighted_y = [positions[s][1] + node_heights[s] / 2.0 for s in sources]
+        avg_y = sum(weighted_y) / len(weighted_y)
+        min_y_src = min(weighted_y)
+        return (min_y_src, avg_y, nodes[nid][0])
+
+    columns[target_col] = sorted(columns[target_col], key=_target_barycenter)
+    tgt_col_x = pad_x + target_col * (node_w + col_gap)
+    cur_y = header_h
+    for nid in columns[target_col]:
+        positions[nid] = (tgt_col_x, cur_y)
+        cur_y += node_heights[nid] + row_gap
+
+    # Build node bounding rectangles for collision detection
+    node_rects_by_col: dict[int, list[Rect]] = defaultdict(list)
+    all_node_rects: list[Rect] = []
+    for col_idx, col_nodes in enumerate(columns):
+        for nid in col_nodes:
+            nx, ny = positions[nid]
+            nh = node_heights[nid]
+            rect: Rect = (nx, ny, nx + node_w, ny + nh)
+            node_rects_by_col[col_idx].append(rect)
+            all_node_rects.append(rect)
+
+    # Pre-compute fan-out exit ports (right edge of source) and arrival ports (left edge of target)
+    outgoing_links_map: dict[str, list[tuple[str, str, str, bool]]] = defaultdict(list)
+    incoming_links_map: dict[str, list[tuple[str, str, str, bool]]] = defaultdict(list)
+    for lnk in visible_links:
+        outgoing_links_map[lnk[0]].append(lnk)
+        incoming_links_map[lnk[1]].append(lnk)
+
+    exit_port_y: dict[tuple[str, str, str], float] = {}
+    for src_id, lnks in outgoing_links_map.items():
+        ordered = sorted(lnks, key=lambda item: (positions[item[1]][1], item[1], item[2]))
+        sy = positions[src_id][1]
+        sh = node_heights[src_id]
+        count = len(ordered)
+        for idx, (_s, t_id, lbl, _p) in enumerate(ordered):
+            if count == 1:
+                exit_port_y[(src_id, t_id, lbl)] = sy + sh / 2.0
+            else:
+                span = min(sh - 18.0, (count - 1) * 12.0)
+                offset = -span / 2.0 + idx * (span / (count - 1))
+                exit_port_y[(src_id, t_id, lbl)] = sy + sh / 2.0 + offset
+
+    entry_port_y: dict[tuple[str, str, str], float] = {}
+    for tgt_id, lnks in incoming_links_map.items():
+        ordered = sorted(lnks, key=lambda item: (positions[item[0]][1], item[0], item[2]))
+        ty = positions[tgt_id][1]
+        th = node_heights[tgt_id]
+        count = len(ordered)
+        for idx, (s_id, _t, lbl, _p) in enumerate(ordered):
+            if count == 1:
+                entry_port_y[(s_id, tgt_id, lbl)] = ty + th / 2.0
+            else:
+                span = min(th - 18.0, (count - 1) * 12.0)
+                offset = -span / 2.0 + idx * (span / (count - 1))
+                entry_port_y[(s_id, tgt_id, lbl)] = ty + th / 2.0 + offset
+
     svg_w = pad_x * 2 + num_cols * node_w + (num_cols - 1) * col_gap
-    body_h = max_rows * node_h + max(0, max_rows - 1) * row_gap
-    svg_h = header_h + body_h + legend_h + 24
+    max_node_bottom = max((r[3] for r in all_node_rects), default=header_h + 60.0)
+
+    # Route edges and place opaque pill labels deterministically without collisions
+    edge_paths_svg: list[str] = []
+    pill_badges_svg: list[str] = []
+    placed_pills: list[Rect] = []
+    used_corridor_lanes: list[float] = []
+
+    # Process adjacent edges first, then skip-column edges ordered top-to-bottom
+    ordered_links = sorted(
+        visible_links,
+        key=lambda item: (
+            col_map[item[1]] - col_map[item[0]],
+            positions[item[0]][1],
+            positions[item[1]][1],
+            item[2],
+        ),
+    )
+
+    for src_id, tgt_id, label, is_priv in ordered_links:
+        src_col = col_map[src_id]
+        tgt_col = col_map[tgt_id]
+        sx, _sy = positions[src_id]
+        tx, _ty = positions[tgt_id]
+        x1 = sx + node_w
+        y1 = exit_port_y[(src_id, tgt_id, label)]
+        x2 = tx - 3.0
+        y2 = entry_port_y[(src_id, tgt_id, label)]
+
+        stroke = "#b91c1c" if is_priv else "#475569"
+        marker = "url(#arrow-crit)" if is_priv else "url(#arrow-std)"
+        dash = ' stroke-dasharray="6,4"' if label in ("DERIVES FROM", "DELEGATES TO") else ""
+
+        pill_h = 18.0
+        pill_w = max(58.0, len(label) * 5.8 + 16.0)
+
+        if tgt_col <= src_col + 1:
+            # Adjacent column: clean cubic Bezier right through the inter-column gutter
+            ctrl_dx = max(32.0, (x2 - x1) * 0.45)
+            path_d = (
+                f"M {x1:.1f} {y1:.1f} C {x1 + ctrl_dx:.1f} {y1:.1f}, "
+                f"{x2 - ctrl_dx:.1f} {y2:.1f}, {x2:.1f} {y2:.1f}"
+            )
+            mid_x = (x1 + x2) / 2.0
+            mid_y = (y1 + y2) / 2.0
+            preferred_anchors = [
+                (mid_x, mid_y),
+                (x1 + (x2 - x1) * 0.44, y1 + (y2 - y1) * 0.44),
+                (x1 + (x2 - x1) * 0.56, y1 + (y2 - y1) * 0.56),
+            ]
+        else:
+            # Skip-column edge: route through a guaranteed node-free horizontal corridor
+            blocked: list[tuple[float, float]] = []
+            for inter_col in range(src_col + 1, tgt_col):
+                for _bx1, by1, _bx2, by2 in node_rects_by_col.get(inter_col, ()):
+                    blocked.append((by1 - 14.0, by2 + 14.0))
+
+            preferred_corridor_y = y1 if abs(y1 - y2) <= 90.0 else (y1 * 0.65 + y2 * 0.35)
+            lane_y = _find_clear_corridor_y(
+                preferred_corridor_y,
+                blocked,
+                used_corridor_lanes,
+                min_y=header_h - 4.0,
+                max_y=max_node_bottom,
+                lane_spacing=26.0,
+            )
+            used_corridor_lanes.append(lane_y)
+
+            gap1_mid_x = x1 + col_gap * 0.52
+            gap_last_mid_x = x2 - col_gap * 0.52
+            c1_dx = (gap1_mid_x - x1) * 0.55
+            c2_dx = (x2 - gap_last_mid_x) * 0.55
+            path_d = (
+                f"M {x1:.1f} {y1:.1f} "
+                f"C {x1 + c1_dx:.1f} {y1:.1f}, {gap1_mid_x - c1_dx:.1f} {lane_y:.1f}, "
+                f"{gap1_mid_x:.1f} {lane_y:.1f} "
+                f"L {gap_last_mid_x:.1f} {lane_y:.1f} "
+                f"C {gap_last_mid_x + c2_dx:.1f} {lane_y:.1f}, {x2 - c2_dx:.1f} {y2:.1f}, "
+                f"{x2:.1f} {y2:.1f}"
+            )
+            # Place pill along the guaranteed-clear horizontal corridor segment
+            span_len = max(1.0, gap_last_mid_x - gap1_mid_x)
+            preferred_anchors = [
+                (gap1_mid_x + span_len * 0.50, lane_y),
+                (gap1_mid_x + span_len * 0.32, lane_y),
+                (gap1_mid_x + span_len * 0.68, lane_y),
+                (gap1_mid_x + span_len * 0.18, lane_y),
+                (gap1_mid_x + span_len * 0.82, lane_y),
+            ]
+
+        edge_paths_svg.append(
+            f'<path class="graph-edge" d="{path_d}" fill="none" stroke="{stroke}" '
+            f'stroke-width="1.8"{dash} marker-end="{marker}"/>'
+        )
+
+        cx, cy = _place_pill(
+            preferred_anchors,
+            pill_w=pill_w,
+            pill_h=pill_h,
+            node_rects=all_node_rects,
+            placed_pills=placed_pills,
+            min_x=pad_x,
+            max_x=svg_w - pad_x,
+            min_y=header_h - 6.0,
+        )
+        pill_rect: Rect = (
+            cx - pill_w / 2.0,
+            cy - pill_h / 2.0,
+            cx + pill_w / 2.0,
+            cy + pill_h / 2.0,
+        )
+        placed_pills.append(pill_rect)
+
+        pill_bg = "#fef2f2" if is_priv else "#ffffff"
+        pill_badges_svg.append(
+            f'<g class="edge-label">'
+            f'<rect class="edge-label-pill" x="{pill_rect[0]:.1f}" y="{pill_rect[1]:.1f}" '
+            f'width="{pill_w:.1f}" height="{pill_h:.1f}" rx="9" fill="{pill_bg}" '
+            f'stroke="{stroke}" stroke-width="1.1"/>'
+            f'<text x="{cx:.1f}" y="{cy + 3.2:.1f}" text-anchor="middle" font-size="9" '
+            f'font-weight="700" fill="{stroke}">{escape(label)}</text>'
+            f"</g>"
+        )
+
+    # Compute final dynamic SVG height covering every node, corridor lane, and pill badge
+    max_content_bottom = max(
+        [max_node_bottom]
+        + [r[3] for r in placed_pills]
+        + [lane + 12.0 for lane in used_corridor_lanes]
+    )
+    svg_h = max_content_bottom + 26.0 + legend_h
 
     col_titles = (
         [
@@ -231,17 +676,8 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
         ]
     )
 
-    positions: dict[str, tuple[float, float]] = {}
-    for col_idx, col_nodes in enumerate(columns):
-        col_x = float(pad_x + col_idx * (node_w + col_gap))
-        col_total_h = len(col_nodes) * node_h + max(0, len(col_nodes) - 1) * row_gap
-        start_y = header_h + (body_h - col_total_h) / 2.0
-        for row_idx, nid in enumerate(col_nodes):
-            row_y = start_y + row_idx * (node_h + row_gap)
-            positions[nid] = (col_x, row_y)
-
     parts: list[str] = [
-        f'<svg viewBox="0 0 {svg_w} {svg_h}" width="100%" role="img" '
+        f'<svg viewBox="0 0 {svg_w:.0f} {svg_h:.0f}" width="100%" role="img" '
         f'aria-label="Entra AI Identity Attack-Path and Blast-Radius Graph">',
         "<title>Entra AI Identity Attack-Path and Blast-Radius Graph</title>",
         "<desc>Layered directed graph showing AI agent delegation chains, bridges, "
@@ -254,88 +690,97 @@ def render_attack_path_svg(findings: Sequence[AuditFinding]) -> str:
         'markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
         '<path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/></marker>',
         "</defs>",
-        f'<rect x="0" y="0" width="{svg_w}" height="{svg_h}" rx="10" fill="#f8fafc" '
-        f'stroke="#cbd5e1" stroke-width="1"/>',
+        f'<rect class="graph-canvas" x="0" y="0" width="{svg_w:.0f}" height="{svg_h:.0f}" '
+        f'rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>',
     ]
 
-    # Column headers
+    # Column headers aligned cleanly above each column
     for col_idx, title in enumerate(col_titles[:num_cols]):
-        cx = pad_x + col_idx * (node_w + col_gap) + node_w / 2.0
+        col_x = pad_x + col_idx * (node_w + col_gap)
+        cx = col_x + node_w / 2.0
         parts.append(
-            f'<text x="{cx:.1f}" y="26" text-anchor="middle" font-size="11" '
-            f'font-weight="700" fill="#334155">{escape(title)}</text>'
+            f'<text x="{cx:.1f}" y="28" text-anchor="middle" font-size="12.5" '
+            f'font-weight="700" fill="#1e293b">{escape(title)}</text>'
+        )
+        parts.append(
+            f'<line x1="{col_x:.1f}" y1="38" x2="{col_x + node_w:.1f}" y2="38" '
+            f'stroke="#cbd5e1" stroke-width="1.5"/>'
         )
 
-    # Render edges underneath nodes
-    for src_id, tgt_id, label, is_priv in visible_links:
-        sx, sy = positions[src_id]
-        tx, ty = positions[tgt_id]
-        x1 = sx + node_w
-        y1 = sy + node_h / 2.0
-        x2 = tx - 2
-        y2 = ty + node_h / 2.0
-        ctrl_dx = max(24.0, (x2 - x1) * 0.45)
-        stroke = "#b91c1c" if is_priv else "#475569"
-        marker = "url(#arrow-crit)" if is_priv else "url(#arrow-std)"
-        dash = ' stroke-dasharray="5,3"' if label in ("DERIVES_FROM", "DELEGATES_TO") else ""
-        parts.append(
-            f'<path d="M {x1:.1f} {y1:.1f} C {x1 + ctrl_dx:.1f} {y1:.1f}, '
-            f'{x2 - ctrl_dx:.1f} {y2:.1f}, {x2:.1f} {y2:.1f}" fill="none" '
-            f'stroke="{stroke}" stroke-width="1.8"{dash} marker-end="{marker}"/>'
-        )
-        mid_x = (x1 + x2) / 2.0
-        mid_y = (y1 + y2) / 2.0 - 5.0
-        parts.append(
-            f'<text x="{mid_x:.1f}" y="{mid_y:.1f}" text-anchor="middle" '
-            f'font-size="9" font-weight="600" fill="{stroke}">{escape(label)}</text>'
-        )
+    # Layer 1: Edges underneath nodes and pills
+    parts.extend(edge_paths_svg)
 
-    # Render nodes
+    # Layer 2: Node cards (with wrapped 1 to 3 line titles and exact legend colours)
+    used_fills: set[str] = set()
     for col_nodes in columns:
         for nid in col_nodes:
             label, ntype, is_perm = nodes[nid]
             x, y = positions[nid]
+            nh = node_heights[nid]
             fill, stroke = _node_fill(
                 nid, ntype, is_perm, critical_subjects, high_subjects, bridge_nodes
             )
-            short_label = _truncate(label, 27 if num_cols == 4 else 32)
+            used_fills.add(fill)
+            wrapped = node_lines[nid]
             sub_label = "Permission Target" if is_perm else ntype.value
-            parts.append("<g>")
+
+            parts.append(f'<g class="graph-node-group" data-node-id="{escape(nid)}">')
             parts.append(f"<title>{escape(label)} ({escape(sub_label)})</title>")
             parts.append(
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{node_w}" height="{node_h}" '
-                f'rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.2"/>'
+                f'<rect class="graph-node" x="{x:.1f}" y="{y:.1f}" width="{node_w:.1f}" '
+                f'height="{nh:.1f}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/>'
             )
+
+            if len(wrapped) == 1:
+                parts.append(
+                    f'<text x="{x + 12:.1f}" y="{y + 23:.1f}" font-size="12" '
+                    f'font-weight="700" fill="#ffffff">{escape(wrapped[0])}</text>'
+                )
+                sub_y = y + 40.0
+            else:
+                line_y = y + 19.0
+                for line_idx, text_line in enumerate(wrapped):
+                    # Slightly compact font size only for extra-long dotted permission names
+                    font_size = "11" if (is_perm and line_idx > 0 and len(text_line) > 30) else "12"
+                    parts.append(
+                        f'<text x="{x + 12:.1f}" y="{line_y:.1f}" font-size="{font_size}" '
+                        f'font-weight="700" fill="#ffffff">{escape(text_line)}</text>'
+                    )
+                    line_y += 15.0
+                sub_y = line_y + 1.0
+
             parts.append(
-                f'<text x="{x + 10:.1f}" y="{y + 17:.1f}" font-size="11" '
-                f'font-weight="700" fill="#ffffff">{escape(short_label)}</text>'
-            )
-            parts.append(
-                f'<text x="{x + 10:.1f}" y="{y + 31:.1f}" font-size="9" '
+                f'<text x="{x + 12:.1f}" y="{sub_y:.1f}" font-size="10" '
                 f'fill="#e2e8f0">{escape(sub_label)}</text>'
             )
             parts.append("</g>")
 
-    # Legend bar
-    ly = svg_h - legend_h + 14
-    legend_items = [
-        ("#b91c1c", "Critical Subject"),
-        ("#c2410c", "High-Risk Subject"),
-        ("#1d4ed8", "Delegation Bridge / SP"),
-        ("#334155", "High-Privilege Permission"),
-    ]
+    # Layer 3: Opaque edge label pill badges on top of edge lines (never overlapping nodes)
+    parts.extend(pill_badges_svg)
+
+    # Legend bar (only rendered swatches matching actual node colours)
+    legend_top = svg_h - legend_h + 6.0
+    parts.append(
+        f'<line x1="{pad_x:.1f}" y1="{legend_top:.1f}" x2="{svg_w - pad_x:.1f}" '
+        f'y2="{legend_top:.1f}" stroke="#e2e8f0" stroke-width="1"/>'
+    )
+    ly = legend_top + 16.0
+    legend_items = [(swatch, text) for swatch, text in LEGEND_PALETTE if swatch in used_fills]
     lx = float(pad_x)
     for swatch, text in legend_items:
-        parts.append(f'<rect x="{lx:.1f}" y="{ly}" width="12" height="12" rx="3" fill="{swatch}"/>')
         parts.append(
-            f'<text x="{lx + 18:.1f}" y="{ly + 10}" font-size="10" fill="#334155">'
-            f"{escape(text)}</text>"
+            f'<rect class="legend-swatch" x="{lx:.1f}" y="{ly:.1f}" width="13" height="13" '
+            f'rx="3" fill="{swatch}"/>'
         )
-        lx += 165.0
+        parts.append(
+            f'<text x="{lx + 20:.1f}" y="{ly + 10.5:.1f}" font-size="11" '
+            f'font-weight="600" fill="#334155">{escape(text)}</text>'
+        )
+        lx += max(165.0, len(text) * 7.2 + 44.0)
 
     if truncated_count > 0:
         parts.append(
-            f'<text x="{svg_w - pad_x}" y="{ly + 10}" text-anchor="end" font-size="10" '
+            f'<text x="{svg_w - pad_x:.1f}" y="{ly + 10.5:.1f}" text-anchor="end" font-size="11" '
             f'fill="#64748b">+{truncated_count} additional nodes omitted for readability</text>'
         )
 

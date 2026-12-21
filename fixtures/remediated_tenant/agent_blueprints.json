@@ -1,0 +1,136 @@
+[
+  {
+    "id": "40000000-0000-4000-8000-000000000001",
+    "blueprint_id": "bp-invoice-001",
+    "app_id": "4a000000-0000-4000-8000-000000000001",
+    "display_name": "Invoice Triage Copilot Blueprint",
+    "publisher_verified": false,
+    "trust_tier": "Unverified",
+    "parent_principal_id": "20000000-0000-4000-8000-000000000002",
+    "delegated_from_blueprint_id": null,
+    "child_agent_ids": [],
+    "sponsor_user_ids": [
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "autonomous_execution": false,
+    "tool_scopes": [
+      "invoice.classify",
+      "mailbox.triage"
+    ],
+    "credentials": [
+      {
+        "key_id": "70000000-0000-4000-8000-000000000021",
+        "display_name": "invoice-bp-secret-2026",
+        "credential_type": "Secret",
+        "start_date_time": "2026-03-01T00:00:00Z",
+        "end_date_time": "2026-09-01T00:00:00Z"
+      }
+    ],
+    "account_enabled": true,
+    "created_date_time": "2025-11-10T00:00:00Z",
+    "last_sign_in_date_time": "2026-06-28T14:00:00Z"
+  },
+  {
+    "id": "40000000-0000-4000-8000-000000000002",
+    "blueprint_id": "bp-procure-002",
+    "app_id": "4a000000-0000-4000-8000-000000000002",
+    "display_name": "Autonomous Procurement Agent",
+    "publisher_verified": true,
+    "trust_tier": "Verified",
+    "parent_principal_id": null,
+    "delegated_from_blueprint_id": null,
+    "child_agent_ids": [],
+    "sponsor_user_ids": [
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "autonomous_execution": true,
+    "tool_scopes": [
+      "procurement.approve",
+      "supplier.dispatch"
+    ],
+    "credentials": [
+      {
+        "key_id": "70000000-0000-4000-8000-000000000032",
+        "display_name": "procure-agent-cert-2026-q2",
+        "credential_type": "Certificate",
+        "start_date_time": "2026-06-18T00:00:00Z",
+        "end_date_time": "2026-12-18T00:00:00Z"
+      }
+    ],
+    "account_enabled": true,
+    "created_date_time": "2025-12-01T00:00:00Z",
+    "last_sign_in_date_time": "2026-06-28T16:00:00Z"
+  },
+  {
+    "id": "40000000-0000-4000-8000-000000000003",
+    "blueprint_id": "bp-shadow-003",
+    "app_id": "4a000000-0000-4000-8000-000000000003",
+    "display_name": "Shadow Support Triage Agent",
+    "publisher_verified": false,
+    "trust_tier": "Unverified",
+    "parent_principal_id": null,
+    "delegated_from_blueprint_id": null,
+    "child_agent_ids": [],
+    "sponsor_user_ids": [
+      "10000000-0000-4000-8000-000000000004"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000004"
+    ],
+    "autonomous_execution": false,
+    "tool_scopes": [
+      "support.summarise"
+    ],
+    "credentials": [
+      {
+        "key_id": "70000000-0000-4000-8000-000000000023",
+        "display_name": "shadow-triage-secret-2026",
+        "credential_type": "Secret",
+        "start_date_time": "2026-01-05T00:00:00Z",
+        "end_date_time": "2026-09-01T00:00:00Z"
+      }
+    ],
+    "account_enabled": true,
+    "created_date_time": "2025-10-15T00:00:00Z",
+    "last_sign_in_date_time": "2026-01-10T00:00:00Z"
+  },
+  {
+    "id": "40000000-0000-4000-8000-000000000004",
+    "blueprint_id": "bp-faq-004",
+    "app_id": "4a000000-0000-4000-8000-000000000004",
+    "display_name": "Verified Policy FAQ Assistant",
+    "publisher_verified": true,
+    "trust_tier": "Verified",
+    "parent_principal_id": null,
+    "delegated_from_blueprint_id": null,
+    "child_agent_ids": [],
+    "sponsor_user_ids": [
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "autonomous_execution": false,
+    "tool_scopes": [
+      "policy.search"
+    ],
+    "credentials": [
+      {
+        "key_id": "70000000-0000-4000-8000-000000000024",
+        "display_name": "faq-assistant-cert-2026",
+        "credential_type": "Certificate",
+        "start_date_time": "2026-04-01T00:00:00Z",
+        "end_date_time": "2026-10-01T00:00:00Z"
+      }
+    ],
+    "account_enabled": true,
+    "created_date_time": "2026-01-20T00:00:00Z",
+    "last_sign_in_date_time": "2026-06-28T11:00:00Z"
+  }
+]

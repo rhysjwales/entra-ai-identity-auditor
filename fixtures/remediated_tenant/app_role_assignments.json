@@ -1,0 +1,47 @@
+[
+  {
+    "id": "60000000-0000-4000-8000-000000000011",
+    "principal_id": "20000000-0000-4000-8000-000000000002",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2026-06-18T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000012",
+    "principal_id": "20000000-0000-4000-8000-000000000004",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2026-06-18T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000004",
+    "principal_id": "20000000-0000-4000-8000-000000000005",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2025-03-02T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000013",
+    "principal_id": "30000000-0000-4000-8000-000000000001",
+    "principal_type": "ManagedIdentity",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2026-06-19T00:00:00Z"
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000014",
+    "principal_id": "20000000-0000-4000-8000-000000000006",
+    "principal_type": "ServicePrincipal",
+    "resource_id": "20000000-0000-4000-8000-000000000001",
+    "app_role_id": "df021288-bdef-4463-88db-98f22de89214",
+    "app_role_value": "User.Read.All",
+    "created_date_time": "2026-06-20T00:00:00Z"
+  }
+]

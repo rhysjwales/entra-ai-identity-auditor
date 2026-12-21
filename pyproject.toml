@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "entra-ai-identity-auditor"
-version = "0.1.0"
+version = "1.2.0"
 description = "Offline-first Microsoft Entra ID AI agent and non-human identity (NHI) threat auditor."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -66,11 +66,13 @@ packages = ["src/entra_ai_audit"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "fixtures/demo_tenant" = "entra_ai_audit/demo_tenant"
+"fixtures/remediated_tenant" = "entra_ai_audit/remediated_tenant"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "src/entra_ai_audit",
     "fixtures/demo_tenant",
+    "fixtures/remediated_tenant",
     "tests",
     "README.md",
     "LICENSE",

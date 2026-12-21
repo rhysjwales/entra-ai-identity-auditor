@@ -82,4 +82,4 @@ def test_models_forbid_extra_fields_and_are_frozen() -> None:
         display_name="Frozen User",
     )
     with pytest.raises(ValidationError):
-        user.display_name = "Mutated"  # type: ignore[misc]
+        user.display_name = "Mutated"

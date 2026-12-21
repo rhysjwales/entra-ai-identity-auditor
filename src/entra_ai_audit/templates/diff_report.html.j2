@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="{{ csp_content | safe }}">
+  <title>Entra AI Identity Remediation Diff Report - {{ diff.tenant_display_name }}</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --accent: #1d4ed8;
+      --good: #15803d;
+      --good-bg: #f0fdf4;
+      --bad: #b91c1c;
+      --bad-bg: #fef2f2;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --sev-critical: #b91c1c;
+      --sev-high: #c2410c;
+      --sev-medium: #a16207;
+      --sev-low: #1d4ed8;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-alt: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #60a5fa;
+        --good: #4ade80;
+        --good-bg: #052e16;
+        --bad: #f87171;
+        --bad-bg: #450a0a;
+        --warn: #fbbf24;
+        --warn-bg: #451a03;
+        --sev-critical: #f87171;
+        --sev-high: #fb923c;
+        --sev-medium: #facc15;
+        --sev-low: #60a5fa;
+        --code-bg: #020617;
+        --code-text: #e2e8f0;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    .banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 5px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+
+    .banner h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      letter-spacing: -0.01em;
+    }
+
+    .banner .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .meta-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      font-size: 0.85rem;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .meta-item {
+      flex: 0 1 auto;
+    }
+
+    .meta-item strong {
+      display: block;
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+    }
+
+    .section-card h2 {
+      margin: 0 0 14px;
+      font-size: 1.08rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .delta-hero {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 820px) {
+      .delta-hero {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .gauge-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .gauge-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .gauge-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .delta-centre {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 16px 22px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--surface-alt);
+      min-width: 220px;
+    }
+
+    .delta-centre.delta-improved {
+      border-color: var(--good);
+      background: var(--good-bg);
+      color: var(--good);
+    }
+
+    .delta-centre.delta-regressed {
+      border-color: var(--bad);
+      background: var(--bad-bg);
+      color: var(--bad);
+    }
+
+    .delta-centre.delta-unchanged {
+      border-color: var(--border);
+      color: var(--muted);
+    }
+
+    .delta-points {
+      font-size: 2rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .delta-caption {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-top: 4px;
+    }
+
+    .delta-summary-line {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 8px;
+      white-space: nowrap;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-tile {
+      border-radius: 10px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .kpi-tile .kpi-num {
+      font-size: 1.7rem;
+      font-weight: 800;
+      display: block;
+      line-height: 1.1;
+    }
+
+    .kpi-tile .kpi-lbl {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-top: 4px;
+      display: block;
+    }
+
+    .kpi-remediated { border-color: var(--good); background: var(--good-bg); color: var(--good); }
+    .kpi-new { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+    .kpi-persistent { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+    .kpi-total { border-color: var(--accent); color: var(--accent); }
+
+    .two-col-tables {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 18px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th.num, td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-CRITICAL { background: var(--sev-critical); color: #ffffff; }
+    .badge-HIGH { background: var(--sev-high); color: #ffffff; }
+    .badge-MEDIUM { background: var(--sev-medium); color: #ffffff; }
+    .badge-LOW { background: var(--sev-low); color: #ffffff; }
+    .badge-REMEDIATED { background: var(--good); color: #ffffff; }
+    .badge-NEW { background: var(--bad); color: #ffffff; }
+    .badge-PERSISTENT { background: var(--warn); color: #ffffff; }
+
+    .rule-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .finding-card {
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      margin-bottom: 12px;
+      background: var(--surface-alt);
+      break-inside: avoid;
+    }
+
+    .finding-card.status-NEW { border-left-color: var(--bad); }
+    .finding-card.status-REMEDIATED { border-left-color: var(--good); }
+    .finding-card.status-PERSISTENT { border-left-color: var(--warn); }
+
+    .finding-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .finding-title {
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .finding-meta {
+      font-size: 0.83rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      line-height: 1.65;
+    }
+
+    .finding-meta code,
+    .finding-meta .meta-token {
+      white-space: nowrap;
+    }
+
+    .finding-summary {
+      margin: 0 0 8px;
+      font-size: 0.9rem;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    pre {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-size: 0.78rem;
+      overflow-x: auto;
+    }
+
+    .empty-state {
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 24px;
+    }
+
+    @media print {
+      body { background: #ffffff; color: #000000; padding: 0; }
+      .section-card, .banner, .finding-card { background: #ffffff; border-color: #94a3b8; }
+      pre { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="banner">
+      <h1>Entra AI Identity Threat Auditor: Before-and-After Diff Report</h1>
+      <p class="subtitle">Deterministic posture comparison highlighting remediated risks, newly introduced regressions, and persistent findings.</p>
+      <div class="meta-grid">
+        <div class="meta-item"><strong>Tenant</strong>{{ diff.tenant_display_name }}</div>
+        <div class="meta-item"><strong>Tenant ID</strong><span class="nowrap">{{ diff.tenant_id }}</span></div>
+        <div class="meta-item"><strong>Primary Domain</strong><span class="nowrap">{{ diff.primary_domain }}</span></div>
+        <div class="meta-item"><strong>Baseline As-Of (UTC)</strong><span class="nowrap">{{ diff.baseline_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
+        <div class="meta-item"><strong>Current As-Of (UTC)</strong><span class="nowrap">{{ diff.current_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
+        <div class="meta-item"><strong>Auditor Version</strong><span class="nowrap">v{{ diff.tool_version }}</span></div>
+      </div>
+    </header>
+
+    <section class="section-card" aria-label="Executive Score Delta Summary">
+      <h2>Executive Posture Delta</h2>
+      <div class="delta-hero">
+        <div class="gauge-panel">
+          <span class="gauge-label">Baseline Snapshot</span>
+          {{ baseline_gauge_svg | safe }}
+          <span class="gauge-sub">{{ diff.baseline_total_findings }} total finding(s) | {{ diff.baseline_as_of_date.strftime("%Y-%m-%d") }}</span>
+        </div>
+
+        {% if diff.score_delta < 0 %}
+        {% set delta_class = "delta-improved" %}
+        {% set delta_label = "Risk Reduced" %}
+        {% elif diff.score_delta > 0 %}
+        {% set delta_class = "delta-regressed" %}
+        {% set delta_label = "Risk Increased" %}
+        {% else %}
+        {% set delta_class = "delta-unchanged" %}
+        {% set delta_label = "No Net Score Change" %}
+        {% endif %}
+        <div class="delta-centre {{ delta_class }}">
+          <span class="delta-points">{{ "+" if diff.score_delta > 0 else "" }}{{ diff.score_delta }} pts</span>
+          <span class="delta-caption">{{ delta_label }}</span>
+          <span class="delta-summary-line">{{ diff.score_delta_summary }}</span>
+        </div>
+
+        <div class="gauge-panel">
+          <span class="gauge-label">Current Snapshot</span>
+          {{ current_gauge_svg | safe }}
+          <span class="gauge-sub">{{ diff.current_total_findings }} total finding(s) | {{ diff.current_as_of_date.strftime("%Y-%m-%d") }}</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-tile kpi-remediated">
+          <span class="kpi-num">{{ diff.remediated_count }}</span>
+          <span class="kpi-lbl">Remediated Findings</span>
+        </div>
+        <div class="kpi-tile kpi-new">
+          <span class="kpi-num">{{ diff.new_count }}</span>
+          <span class="kpi-lbl">Newly Introduced (Regressions)</span>
+        </div>
+        <div class="kpi-tile kpi-persistent">
+          <span class="kpi-num">{{ diff.persistent_count }}</span>
+          <span class="kpi-lbl">Persistent Findings</span>
+        </div>
+        <div class="kpi-tile kpi-total">
+          <span class="kpi-num">{{ diff.baseline_total_findings }} -&gt; {{ diff.current_total_findings }}</span>
+          <span class="kpi-lbl">Total Open Findings</span>
+        </div>
+      </div>
+
+      <div class="two-col-tables">
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>Severity</th>
+                <th class="num">Baseline</th>
+                <th class="num">Current</th>
+                <th class="num">Remediated</th>
+                <th class="num">New</th>
+                <th class="num">Persistent</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for sev in severities %}
+              <tr>
+                <td><span class="badge badge-{{ sev }}">{{ sev }}</span></td>
+                <td class="num">{{ diff.baseline_severity_counts[sev] }}</td>
+                <td class="num">{{ diff.current_severity_counts[sev] }}</td>
+                <td class="num">{{ diff.remediated_severity_counts[sev] }}</td>
+                <td class="num">{{ diff.new_severity_counts[sev] }}</td>
+                <td class="num">{{ diff.persistent_severity_counts[sev] }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>Risk Category</th>
+                <th class="num">Baseline</th>
+                <th class="num">Current</th>
+                <th class="num">Cap</th>
+                <th class="num">Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for base_cat, cur_cat in category_pairs %}
+              {% set cdelta = cur_cat.capped_score - base_cat.capped_score %}
+              <tr>
+                <td>{{ cur_cat.category.value }}</td>
+                <td class="num">{{ base_cat.capped_score }}</td>
+                <td class="num">{{ cur_cat.capped_score }}</td>
+                <td class="num">{{ cur_cat.cap }}</td>
+                <td class="num"><strong>{{ "+" if cdelta > 0 else "" }}{{ cdelta }}</strong></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-card" aria-label="Newly Introduced Findings">
+      <h2>Newly Introduced Findings / Regressions ({{ diff.new_count }})</h2>
+      {% if diff.new_findings %}
+        {% for f in diff.new_findings %}
+        <article class="finding-card status-NEW">
+          <div class="finding-head">
+            <span class="badge badge-NEW">NEW</span>
+            <span class="badge badge-{{ f.severity.value }}">{{ f.severity.value }}</span>
+            <span class="rule-code">{{ f.rule_id }}</span>
+            <span class="finding-title">{{ f.title }}</span>
+          </div>
+          <div class="finding-meta">
+            Subject: <strong>{{ f.subject_name }}</strong> ({{ f.subject_type.value }}, <code>{{ f.subject_id }}</code>) |
+            Category: {{ f.category.value }} |
+            <span class="meta-token">Finding ID: <code>{{ f.finding_id }}</code></span> |
+            <span class="meta-token">Remediation: <code>{{ f.remediation_id }}</code></span>
+          </div>
+          <p class="finding-summary">{{ f.summary }}</p>
+          <details>
+            <summary>Inspect Structured Evidence</summary>
+            <pre>{{ f.evidence | pretty_json }}</pre>
+          </details>
+        </article>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">No newly introduced findings detected between baseline and current snapshots.</div>
+      {% endif %}
+    </section>
+
+    <section class="section-card" aria-label="Remediated Findings">
+      <h2>Remediated Findings ({{ diff.remediated_count }})</h2>
+      {% if diff.remediated_findings %}
+        {% for f in diff.remediated_findings %}
+        <article class="finding-card status-REMEDIATED">
+          <div class="finding-head">
+            <span class="badge badge-REMEDIATED">REMEDIATED</span>
+            <span class="badge badge-{{ f.severity.value }}">{{ f.severity.value }}</span>
+            <span class="rule-code">{{ f.rule_id }}</span>
+            <span class="finding-title">{{ f.title }}</span>
+          </div>
+          <div class="finding-meta">
+            Subject: <strong>{{ f.subject_name }}</strong> ({{ f.subject_type.value }}, <code>{{ f.subject_id }}</code>) |
+            Category: {{ f.category.value }} |
+            <span class="meta-token">Finding ID: <code>{{ f.finding_id }}</code></span> |
+            <span class="meta-token">Remediation: <code>{{ f.remediation_id }}</code></span>
+          </div>
+          <p class="finding-summary">{{ f.summary }}</p>
+        </article>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">No baseline findings were remediated between snapshots.</div>
+      {% endif %}
+    </section>
+
+    <section class="section-card" aria-label="Persistent Findings">
+      <h2>Persistent Findings ({{ diff.persistent_count }})</h2>
+      {% if diff.persistent_findings %}
+        {% for f in diff.persistent_findings %}
+        <article class="finding-card status-PERSISTENT">
+          <div class="finding-head">
+            <span class="badge badge-PERSISTENT">PERSISTENT</span>
+            <span class="badge badge-{{ f.severity.value }}">{{ f.severity.value }}</span>
+            <span class="rule-code">{{ f.rule_id }}</span>
+            <span class="finding-title">{{ f.title }}</span>
+          </div>
+          <div class="finding-meta">
+            Subject: <strong>{{ f.subject_name }}</strong> ({{ f.subject_type.value }}, <code>{{ f.subject_id }}</code>) |
+            Category: {{ f.category.value }} |
+            <span class="meta-token">Finding ID: <code>{{ f.finding_id }}</code></span> |
+            <span class="meta-token">Remediation: <code>{{ f.remediation_id }}</code></span>
+          </div>
+          <p class="finding-summary">{{ f.summary }}</p>
+          <details>
+            <summary>Inspect Structured Evidence</summary>
+            <pre>{{ f.evidence | pretty_json }}</pre>
+          </details>
+        </article>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state">No persistent findings remain open.</div>
+      {% endif %}
+    </section>
+
+    <footer>
+      Generated offline by Entra AI Identity Threat Auditor v{{ diff.tool_version }} | Zero JavaScript | Strict CSP Enforced
+    </footer>
+  </div>
+</body>
+</html>

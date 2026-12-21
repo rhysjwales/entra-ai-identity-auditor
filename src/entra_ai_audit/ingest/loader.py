@@ -26,25 +26,37 @@ COLLECTION_FILES: tuple[tuple[str, str], ...] = (
 )
 
 
-def resolve_demo_fixture_dir() -> Path:
-    """Locate the bundled offline demo tenant fixture directory."""
-    # 1. Check packaged resource inside installed wheel (entra_ai_audit/demo_tenant)
+def _resolve_bundled_fixture_dir(package_subdir: str, repo_subdir: str, label: str) -> Path:
+    """Locate a bundled offline tenant fixture directory."""
+    # 1. Check packaged resource inside installed wheel
     try:
-        pkg_dir = importlib.resources.files("entra_ai_audit").joinpath("demo_tenant")
+        pkg_dir = importlib.resources.files("entra_ai_audit").joinpath(package_subdir)
         pkg_path = Path(str(pkg_dir))
         if pkg_path.is_dir() and (pkg_path / "tenant_metadata.json").is_file():
             return pkg_path
     except (FileNotFoundError, ModuleNotFoundError, TypeError):
         pass
 
-    # 2. Fall back to repository checkout layout (fixtures/demo_tenant)
-    repo_fixture = Path(__file__).resolve().parents[3] / "fixtures" / "demo_tenant"
+    # 2. Fall back to repository checkout layout
+    repo_fixture = Path(__file__).resolve().parents[3] / "fixtures" / repo_subdir
     if repo_fixture.is_dir() and (repo_fixture / "tenant_metadata.json").is_file():
         return repo_fixture
 
     raise SnapshotLoadError(
-        "Bundled demo tenant fixture directory could not be found. "
+        f"Bundled {label} fixture directory could not be found. "
         "Reinstall entra-ai-identity-auditor or supply --input explicitly."
+    )
+
+
+def resolve_demo_fixture_dir() -> Path:
+    """Locate the bundled offline demo tenant fixture directory."""
+    return _resolve_bundled_fixture_dir("demo_tenant", "demo_tenant", "demo tenant")
+
+
+def resolve_remediated_fixture_dir() -> Path:
+    """Locate the bundled offline remediated tenant fixture directory."""
+    return _resolve_bundled_fixture_dir(
+        "remediated_tenant", "remediated_tenant", "remediated tenant"
     )
 
 
@@ -109,3 +121,8 @@ def load_snapshot(
 def load_demo_snapshot(*, as_of_override: datetime | None = None) -> TenantSnapshot:
     """Load the bundled Severn Valley Logistics Ltd synthetic offline demo snapshot."""
     return load_snapshot(resolve_demo_fixture_dir(), as_of_override=as_of_override)
+
+
+def load_remediated_snapshot(*, as_of_override: datetime | None = None) -> TenantSnapshot:
+    """Load the bundled Severn Valley Logistics Ltd post-remediation offline snapshot."""
+    return load_snapshot(resolve_remediated_fixture_dir(), as_of_override=as_of_override)

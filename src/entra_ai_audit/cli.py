@@ -12,11 +12,18 @@ from rich.markup import escape as rich_escape
 from rich.table import Table
 
 from entra_ai_audit import __version__
+from entra_ai_audit.engine.diff import (
+    DiffLoadError,
+    DiffReport,
+    compute_diff,
+    load_audit_report,
+)
 from entra_ai_audit.engine.rules import SEVERITY_RANK
 from entra_ai_audit.engine.runner import run_audit
 from entra_ai_audit.ingest.loader import (
     SnapshotLoadError,
     load_demo_snapshot,
+    load_remediated_snapshot,
     load_snapshot,
 )
 from entra_ai_audit.ingest.snapshot_writer import write_snapshot
@@ -28,6 +35,13 @@ from entra_ai_audit.models.enums import (
 )
 from entra_ai_audit.models.findings import AuditReport
 from entra_ai_audit.remediation.generator import RemediationError, generate_remediations
+from entra_ai_audit.reporting.csv_renderer import write_csv_report
+from entra_ai_audit.reporting.diff_renderer import (
+    write_diff_csv,
+    write_diff_html,
+    write_diff_json,
+    write_diff_markdown,
+)
 from entra_ai_audit.reporting.html_renderer import write_html_report
 from entra_ai_audit.reporting.json_renderer import write_json_report
 from entra_ai_audit.reporting.markdown_renderer import write_markdown_report
@@ -48,7 +62,7 @@ from entra_ai_audit.reset_guard.policy import (
 )
 from entra_ai_audit.reset_guard.verifier import verify_ledger
 
-VALID_FORMATS: frozenset[str] = frozenset({"html", "md", "json"})
+VALID_FORMATS: frozenset[str] = frozenset({"html", "md", "json", "csv"})
 FAIL_ON_MAP: dict[str, Severity | None] = {
     "none": None,
     "low": Severity.LOW,
@@ -77,11 +91,11 @@ err_console = Console(stderr=True)
 def _parse_formats(raw_formats: str) -> tuple[str, ...]:
     items = [part.strip().lower() for part in raw_formats.split(",") if part.strip()]
     if not items:
-        raise ValueError("At least one output format must be specified (html, md, json).")
+        raise ValueError("At least one output format must be specified (html, md, json, csv).")
     invalid = [item for item in items if item not in VALID_FORMATS]
     if invalid:
         raise ValueError(
-            f"Unsupported format(s): {', '.join(invalid)}. Valid options: html, md, json."
+            f"Unsupported format(s): {', '.join(invalid)}. Valid options: html, md, json, csv."
         )
     deduped: list[str] = []
     for item in items:
@@ -90,11 +104,11 @@ def _parse_formats(raw_formats: str) -> tuple[str, ...]:
     return tuple(deduped)
 
 
-def _parse_fail_on(raw_fail_on: str) -> Severity | None:
+def _parse_fail_on(raw_fail_on: str, *, flag_name: str = "--fail-on") -> Severity | None:
     key = raw_fail_on.strip().lower()
     if key not in FAIL_ON_MAP:
         raise ValueError(
-            f"Unsupported --fail-on value '{raw_fail_on}'. "
+            f"Unsupported {flag_name} value '{raw_fail_on}'. "
             "Valid options: none, low, medium, high, critical."
         )
     return FAIL_ON_MAP[key]
@@ -125,7 +139,104 @@ def _write_reports(
         written["MD"] = write_markdown_report(report, out_dir / "report.md")
     if "json" in selected_formats:
         written["JSON"] = write_json_report(report, out_dir / "findings.json")
+    if "csv" in selected_formats:
+        written["CSV"] = write_csv_report(report, out_dir / "findings.csv")
     return written
+
+
+def _write_diff_reports(
+    diff_report: DiffReport,
+    out_dir: Path,
+    selected_formats: tuple[str, ...],
+) -> dict[str, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: dict[str, Path] = {}
+    if "html" in selected_formats:
+        written["HTML"] = write_diff_html(diff_report, out_dir / "diff.html")
+    if "md" in selected_formats:
+        written["MD"] = write_diff_markdown(diff_report, out_dir / "diff.md")
+    if "json" in selected_formats:
+        written["JSON"] = write_diff_json(diff_report, out_dir / "diff.json")
+    if "csv" in selected_formats:
+        written["CSV"] = write_diff_csv(diff_report, out_dir / "diff.csv")
+    return written
+
+
+def _render_diff_terminal_summary(
+    diff_report: DiffReport,
+    written: dict[str, Path],
+    *,
+    is_demo: bool,
+) -> None:
+    mode_label = "offline before-and-after demo diff" if is_demo else "offline diff mode"
+    console.print(
+        f"[bold]Entra AI Identity Threat Auditor v{rich_escape(diff_report.tool_version)}[/bold] "
+        f"({rich_escape(mode_label)})"
+    )
+    console.print(
+        f"Tenant  : {rich_escape(diff_report.tenant_display_name)} "
+        f"({rich_escape(diff_report.tenant_id)})\n"
+        f"Window  : {diff_report.baseline_as_of_date.strftime('%Y-%m-%dT%H:%M:%SZ')} -> "
+        f"{diff_report.current_as_of_date.strftime('%Y-%m-%dT%H:%M:%SZ')}\n"
+        f"Delta   : [bold]{rich_escape(diff_report.score_delta_summary)}[/bold]"
+    )
+
+    table = Table(title=rich_escape(f"Posture Delta: {diff_report.score_delta_summary}"))
+    table.add_column("Severity", style="bold")
+    table.add_column("Baseline", justify="right")
+    table.add_column("Current", justify="right")
+    table.add_column("Remediated", justify="right", style="green")
+    table.add_column("New", justify="right", style="red")
+    table.add_column("Persistent", justify="right", style="yellow")
+    for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
+        table.add_row(
+            sev,
+            str(diff_report.baseline_severity_counts[sev]),
+            str(diff_report.current_severity_counts[sev]),
+            str(diff_report.remediated_severity_counts[sev]),
+            str(diff_report.new_severity_counts[sev]),
+            str(diff_report.persistent_severity_counts[sev]),
+        )
+    table.add_row(
+        "TOTAL",
+        str(diff_report.baseline_total_findings),
+        str(diff_report.current_total_findings),
+        str(diff_report.remediated_count),
+        str(diff_report.new_count),
+        str(diff_report.persistent_count),
+        style="bold",
+    )
+    console.print(table)
+
+    if diff_report.new_findings:
+        console.print("[bold red]Newly Introduced Findings (Regressions):[/bold red]")
+        for finding in diff_report.new_findings[:10]:
+            console.print(
+                rich_escape(
+                    f"  [{finding.severity.value}] {finding.rule_id} - "
+                    f"{finding.subject_name}: {finding.title}"
+                )
+            )
+
+    console.print("[bold]Diff reports written:[/bold]")
+    for fmt_label, path in written.items():
+        console.print(f"  {fmt_label:<4}: {rich_escape(str(path))}")
+
+
+def _check_fail_on_new(diff_report: DiffReport, threshold: Severity | None) -> int:
+    if threshold is None:
+        return 0
+    threshold_rank = SEVERITY_RANK[threshold]
+    breaching = [f for f in diff_report.new_findings if SEVERITY_RANK[f.severity] <= threshold_rank]
+    if breaching:
+        err_console.print(
+            rich_escape(
+                f"Regression gate triggered: {len(breaching)} newly introduced finding(s) "
+                f"at or above threshold {threshold.value} (exiting with code 2)."
+            )
+        )
+        return 2
+    return 0
 
 
 def _render_terminal_summary(report: AuditReport, written: dict[str, Path]) -> None:
@@ -335,7 +446,7 @@ def main(
         str,
         typer.Option(
             "--format",
-            help="Comma-separated report formats (html, md, json) when running with --demo.",
+            help="Comma-separated report formats (html, md, json, csv) when running with --demo.",
         ),
     ] = "html,md,json",
     fail_on: Annotated[
@@ -457,7 +568,7 @@ def scan(
         str,
         typer.Option(
             "--format",
-            help="Comma-separated report formats (html, md, json).",
+            help="Comma-separated report formats (html, md, json, csv).",
         ),
     ] = "html,md,json",
     fail_on: Annotated[
@@ -515,6 +626,88 @@ def scan(
         raw_as_of=as_of,
     )
     raise typer.Exit(code)
+
+
+@app.command("diff")
+def diff(
+    baseline: Annotated[
+        Path | None,
+        typer.Option(
+            "--baseline",
+            "-b",
+            help="Path to the older baseline findings.json file.",
+        ),
+    ] = None,
+    current: Annotated[
+        Path | None,
+        typer.Option(
+            "--current",
+            "-c",
+            help="Path to the newer current findings.json file.",
+        ),
+    ] = None,
+    demo: Annotated[
+        bool,
+        typer.Option(
+            "--demo",
+            help="Compare the bundled demo tenant (baseline) against the remediated tenant (current).",
+        ),
+    ] = False,
+    out: Annotated[
+        Path,
+        typer.Option(
+            "--out",
+            "-o",
+            help="Output directory for generated diff reports.",
+        ),
+    ] = Path("./diff-output"),
+    formats: Annotated[
+        str,
+        typer.Option(
+            "--format",
+            help="Comma-separated diff report formats (html, md, json, csv).",
+        ),
+    ] = "html,md,json",
+    fail_on_new: Annotated[
+        str,
+        typer.Option(
+            "--fail-on-new",
+            help="Exit with code 2 if any newly introduced finding meets or exceeds severity "
+            "(low, medium, high, critical, none).",
+        ),
+    ] = "none",
+) -> None:
+    """Compare baseline and current findings.json outputs to track remediation and regressions."""
+    if demo and (baseline is not None or current is not None):
+        err_console.print("[red]Error:[/red] Cannot combine --demo with --baseline or --current.")
+        raise typer.Exit(1)
+
+    if not demo and (baseline is None or current is None):
+        err_console.print(
+            "[red]Error:[/red] Supply both --baseline <old_findings.json> and "
+            "--current <new_findings.json>, or use --demo."
+        )
+        raise typer.Exit(1)
+
+    try:
+        selected_formats = _parse_formats(formats)
+        fail_threshold = _parse_fail_on(fail_on_new, flag_name="--fail-on-new")
+        if demo:
+            baseline_report = run_audit(load_demo_snapshot())
+            current_report = run_audit(load_remediated_snapshot())
+        else:
+            assert baseline is not None and current is not None
+            baseline_report = load_audit_report(baseline, label="baseline")
+            current_report = load_audit_report(current, label="current")
+
+        diff_report = compute_diff(baseline_report, current_report)
+        written = _write_diff_reports(diff_report, out, selected_formats)
+    except (DiffLoadError, SnapshotLoadError, ValueError, OSError) as exc:
+        err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
+        raise typer.Exit(1) from exc
+
+    _render_diff_terminal_summary(diff_report, written, is_demo=demo)
+    raise typer.Exit(_check_fail_on_new(diff_report, fail_threshold))
 
 
 @app.command("remediate")

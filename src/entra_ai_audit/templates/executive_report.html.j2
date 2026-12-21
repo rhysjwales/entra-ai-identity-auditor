@@ -85,12 +85,16 @@
     }
 
     .meta-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 28px;
       font-size: 0.85rem;
       border-top: 1px solid var(--border);
       padding-top: 12px;
+    }
+
+    .meta-item {
+      flex: 0 1 auto;
     }
 
     .meta-item strong {
@@ -99,6 +103,10 @@
       font-size: 0.74rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
+    }
+
+    .nowrap {
+      white-space: nowrap;
     }
 
     .summary-strip {
@@ -323,6 +331,15 @@
       font-size: 0.83rem;
       color: var(--muted);
       margin-bottom: 6px;
+      line-height: 1.65;
+    }
+
+    .finding-meta code {
+      white-space: nowrap;
+    }
+
+    .finding-meta .meta-token {
+      white-space: nowrap;
     }
 
     .finding-summary {
@@ -444,11 +461,11 @@
       <p class="subtitle">Offline deterministic assessment of AI agent blueprints, service principals, managed identities, and non-human identity attack paths.</p>
       <div class="meta-grid">
         <div class="meta-item"><strong>Tenant</strong>{{ report.tenant_display_name }}</div>
-        <div class="meta-item"><strong>Tenant ID</strong>{{ report.tenant_id }}</div>
-        <div class="meta-item"><strong>Primary Domain</strong>{{ report.primary_domain }}</div>
-        <div class="meta-item"><strong>Evaluated As-Of (UTC)</strong>{{ report.as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</div>
-        <div class="meta-item"><strong>Source Mode</strong>{{ report.source_mode }}</div>
-        <div class="meta-item"><strong>Auditor Version</strong>v{{ report.tool_version }}</div>
+        <div class="meta-item"><strong>Tenant ID</strong><span class="nowrap">{{ report.tenant_id }}</span></div>
+        <div class="meta-item"><strong>Primary Domain</strong><span class="nowrap">{{ report.primary_domain }}</span></div>
+        <div class="meta-item"><strong>Evaluated As-Of (UTC)</strong><span class="nowrap">{{ report.as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
+        <div class="meta-item"><strong>Source Mode</strong><span class="nowrap">{{ report.source_mode }}</span></div>
+        <div class="meta-item"><strong>Auditor Version</strong><span class="nowrap">v{{ report.tool_version }}</span></div>
       </div>
     </header>
 
@@ -545,8 +562,8 @@
           <div class="finding-meta">
             Subject: <strong>{{ f.subject_name }}</strong> ({{ f.subject_type.value }}, <code>{{ f.subject_id }}</code>) |
             Category: {{ f.category.value }} |
-            Finding ID: <code>{{ f.finding_id }}</code> |
-            Remediation: <code>{{ f.remediation_id }}</code>
+            <span class="meta-token">Finding ID: <code>{{ f.finding_id }}</code></span> |
+            <span class="meta-token">Remediation: <code>{{ f.remediation_id }}</code></span>
           </div>
           <p class="finding-summary">{{ f.summary }}</p>
           {% if f.attack_path %}

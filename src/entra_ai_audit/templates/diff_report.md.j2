@@ -1,0 +1,66 @@
+# Entra AI Identity Threat Auditor: Before-and-After Diff Report
+
+- **Tenant**: {{ diff.tenant_display_name }} (`{{ diff.tenant_id }}`)
+- **Primary Domain**: `{{ diff.primary_domain }}`
+- **Baseline As-Of (UTC)**: `{{ diff.baseline_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.baseline_source_mode }}`)
+- **Current As-Of (UTC)**: `{{ diff.current_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.current_source_mode }}`)
+- **Auditor Version**: `v{{ diff.tool_version }}`
+
+## Executive Score Delta
+
+- **Risk Score Delta**: **{{ diff.score_delta_summary }}**
+- **Baseline Findings**: {{ diff.baseline_total_findings }} -> **Current Findings**: {{ diff.current_total_findings }}
+- **Remediated**: {{ diff.remediated_count }} | **Newly Introduced**: {{ diff.new_count }} | **Persistent**: {{ diff.persistent_count }}
+
+### Severity Delta Breakdown
+
+| Severity | Baseline | Current | Remediated | New | Persistent |
+| --- | ---: | ---: | ---: | ---: | ---: |
+{% for sev in severities %}
+| {{ sev }} | {{ diff.baseline_severity_counts[sev] }} | {{ diff.current_severity_counts[sev] }} | {{ diff.remediated_severity_counts[sev] }} | {{ diff.new_severity_counts[sev] }} | {{ diff.persistent_severity_counts[sev] }} |
+{% endfor %}
+
+### Risk Category Delta
+
+| Risk Category | Baseline | Current | Cap | Delta |
+| --- | ---: | ---: | ---: | ---: |
+{% for base_cat, cur_cat in category_pairs %}
+{% set cat_delta = cur_cat.capped_score - base_cat.capped_score %}
+| {{ cur_cat.category.value }} | {{ base_cat.capped_score }} | {{ cur_cat.capped_score }} | {{ cur_cat.cap }} | {{ "+" if cat_delta > 0 else "" }}{{ cat_delta }} |
+{% endfor %}
+
+## Newly Introduced Findings ({{ diff.new_count }})
+
+{% if diff.new_findings %}
+| Severity | Rule | Subject | Type | Finding ID | Summary |
+| --- | --- | --- | --- | --- | --- |
+{% for f in diff.new_findings %}
+| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+{% endfor %}
+{% else %}
+No newly introduced findings (zero regressions detected).
+{% endif %}
+
+## Remediated Findings ({{ diff.remediated_count }})
+
+{% if diff.remediated_findings %}
+| Severity | Rule | Subject | Type | Finding ID | Summary |
+| --- | --- | --- | --- | --- | --- |
+{% for f in diff.remediated_findings %}
+| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+{% endfor %}
+{% else %}
+No baseline findings were remediated between snapshots.
+{% endif %}
+
+## Persistent Findings ({{ diff.persistent_count }})
+
+{% if diff.persistent_findings %}
+| Severity | Rule | Subject | Type | Finding ID | Summary |
+| --- | --- | --- | --- | --- | --- |
+{% for f in diff.persistent_findings %}
+| {{ f.severity.value }} | `{{ f.rule_id }}` | {{ f.subject_name }} | {{ f.subject_type.value }} | `{{ f.finding_id }}` | {{ f.summary }} |
+{% endfor %}
+{% else %}
+No persistent findings remain open.
+{% endif %}

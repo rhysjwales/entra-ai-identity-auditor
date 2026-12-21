@@ -36,21 +36,47 @@ This writes `report.html`, `report.md`, and `findings.json` to `./demo-output` i
 
 ## CLI Usage
 
-### Stage 1: Offline Threat Audit (`--demo` and `scan --input`)
+### Stage 1: Offline Threat Audit (`--demo`, `scan --input`, and CSV Export)
 
 ```bash
-# Run bundled synthetic demo tenant with custom output directory
-entra-ai-audit --demo --out ./demo-output --format html,md,json
+# Run bundled synthetic demo tenant with HTML, Markdown, JSON, and CSV reports
+entra-ai-audit --demo --out ./demo-output --format html,md,json,csv
 
 # Run demo tenant and fail CI if HIGH or CRITICAL findings are present (exit code 2)
 entra-ai-audit --demo --out ./demo-output --fail-on high
 
-# Scan an offline tenant snapshot directory or single JSON file
-entra-ai-audit scan --input ./fixtures/demo_tenant --out ./audit-output --format html,md,json --fail-on critical
+# Scan an offline tenant snapshot directory or single JSON file (with CSV export)
+entra-ai-audit scan --input ./fixtures/demo_tenant --out ./audit-output --format html,md,json,csv --fail-on critical
 
 # Override evaluation timestamp deterministically
 entra-ai-audit scan --input ./fixtures/demo_tenant --out ./audit-output --as-of 2026-06-15T00:00:00Z
 ```
+
+When `csv` is included in `--format`, `findings.csv` is written in UTF-8 with deterministic ordering and columns: `finding_id, rule_id, severity, title, subject_name, subject_type, owasp_agentic, nist_nccoe, cyber_essentials, remediation_id`.
+
+### Before-and-After Remediation Diff Mode (`diff`)
+
+Compare a baseline `findings.json` against a post-remediation `findings.json` to track risk score improvements, remediated findings, persistent issues, and newly introduced regressions:
+
+```bash
+# Offline before-and-after demo comparing Severn Valley Logistics Ltd before and after remediation
+entra-ai-audit diff --demo --out ./diff-output
+
+# Compare two findings.json files and fail CI if any newly introduced HIGH or CRITICAL regression appears
+entra-ai-audit diff \
+  --baseline ./before/findings.json \
+  --current ./after/findings.json \
+  --out ./diff-output \
+  --format html,md,json \
+  --fail-on-new high
+```
+
+Diff outputs written to `--out`:
+
+- `diff.html`: Self-contained, zero-JavaScript, strict-CSP HTML diff report with side-by-side inline SVG risk gauges, score delta banner, severity/category comparison tables, and sections for newly introduced, remediated, and persistent findings.
+- `diff.md`: Markdown posture delta summary ready for pull requests and change-advisory tickets.
+- `diff.json`: Canonical JSON delta manifest for CI pipelines and dashboards.
+- `diff.csv` (optional, when `csv` is passed in `--format`): UTF-8 CSV listing every changed and persistent finding with a leading `diff_status` column (`NEW`, `REMEDIATED`, `PERSISTENT`).
 
 ### Stage 2: Deepfake-Resistant Helpdesk Reset Guard (`reset-guard`)
 
@@ -103,7 +129,7 @@ See [docs/graph-permissions.md](docs/graph-permissions.md) for least-privilege E
 | --- | --- |
 | `0` | Success: scan passed `--fail-on`, `reset-guard verify` approved, `audit-verify` valid, or `remediate` succeeded. |
 | `1` | Input, schema validation, existing-ledger protection, or operational error. |
-| `2` | Policy breach: findings met/exceeded `--fail-on` threshold, OR `reset-guard verify` returned `DENIED`. |
+| `2` | Policy breach: findings met/exceeded `--fail-on` or `--fail-on-new` threshold, OR `reset-guard verify` returned `DENIED`. |
 | `3` | Audit ledger integrity failure: `reset-guard audit-verify` detected tampering, broken linkage, or corrupt lines. |
 | `4` | Graph auth/guardrail error: missing `[graph]` extra, MSAL authentication failure, or write scopes present under `--strict-readonly`. |
 
@@ -157,6 +183,6 @@ Grade bands: `0 to 15` (`A`), `16 to 35` (`B`), `36 to 60` (`C`), `61 to 80` (`D
 ```bash
 ruff check .
 ruff format --check .
-mypy src
+mypy src tests
 pytest
 ```
