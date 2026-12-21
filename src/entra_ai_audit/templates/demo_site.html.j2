@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="{{ csp_content | safe }}">
+  <meta name="description" content="Offline-first Microsoft Entra ID AI agent and non-human identity (NHI) threat auditor. Synthetic UK SME showcase for Severn Valley Logistics Ltd.">
+  <link rel="icon" type="image/svg+xml" href="{{ favicon_data_uri }}">
+  <title>AI Identity Threat Auditor - Offline Microsoft Entra ID Demo Showcase</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #060b16;
+      --bg-elevated: #0c1425;
+      --surface: #0f1a2e;
+      --surface-alt: #14223b;
+      --surface-hover: #182947;
+      --text: #f1f5f9;
+      --text-soft: #cbd5e1;
+      --muted: #94a3b8;
+      --border: #1e2f4d;
+      --border-strong: #2d446e;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --accent-bg: rgba(56, 189, 248, 0.12);
+      --good: #34d399;
+      --good-bg: rgba(16, 185, 129, 0.13);
+      --good-border: rgba(52, 211, 153, 0.42);
+      --critical: #f87171;
+      --critical-bg: rgba(239, 68, 68, 0.13);
+      --critical-border: rgba(248, 113, 113, 0.42);
+      --high: #fb923c;
+      --high-bg: rgba(249, 115, 22, 0.13);
+      --medium: #facc15;
+      --medium-bg: rgba(234, 179, 8, 0.13);
+      --low: #60a5fa;
+      --low-bg: rgba(59, 130, 246, 0.13);
+      --code-bg: #050a14;
+      --code-text: #e2e8f0;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 12px 32px rgba(2, 6, 23, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      color: var(--text);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 85% 45% at 50% -8%, rgba(56, 189, 248, 0.15), transparent 62%),
+        radial-gradient(ellipse 50% 35% at 88% 12%, rgba(52, 211, 153, 0.08), transparent 60%),
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: auto, auto, 44px 44px, 44px 44px;
+      line-height: 1.55;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code, pre, .mono {
+      font-family: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    pre code {
+      white-space: inherit;
+      overflow-wrap: inherit;
+      word-break: inherit;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Top Console Navigation */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(6, 11, 22, 0.88);
+    }
+
+    .topbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      padding: 14px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      font-size: 0.98rem;
+      min-width: 0;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+      color: var(--accent);
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+
+    .version-chip {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+
+    .top-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 16px;
+      font-size: 0.86rem;
+    }
+
+    .top-nav a {
+      color: var(--text-soft);
+      font-weight: 500;
+    }
+
+    .top-nav a:hover {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .top-nav .nav-cta {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .top-nav .nav-cta:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    main {
+      padding: 36px 0 64px;
+    }
+
+    section {
+      margin-bottom: 40px;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(180deg, rgba(15, 26, 46, 0.94), rgba(11, 20, 38, 0.96));
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius-lg);
+      padding: 34px 32px 30px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-bottom: 16px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--good);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.9rem, 4vw, 2.75rem);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+
+    .hero-lead {
+      margin: 0 0 24px;
+      max-width: 78ch;
+      font-size: 1.04rem;
+      color: var(--text-soft);
+    }
+
+    .metric-pills {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .metric-pill {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      min-width: 0;
+    }
+
+    .metric-pill-critical {
+      border-color: var(--critical-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.1), rgba(12, 20, 37, 0.96));
+    }
+
+    .metric-pill-good {
+      border-color: var(--good-border);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.1), rgba(12, 20, 37, 0.96));
+    }
+
+    .metric-pill-accent {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.1), rgba(12, 20, 37, 0.96));
+    }
+
+    .metric-value {
+      display: block;
+      font-size: 1.32rem;
+      font-weight: 800;
+      line-height: 1.2;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+    }
+
+    .metric-pill-critical .metric-value { color: #fecaca; }
+    .metric-pill-good .metric-value { color: #a7f3d0; }
+    .metric-pill-accent .metric-value { color: #bae6fd; }
+
+    .metric-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    .metric-sub {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-soft);
+      margin-top: auto;
+      padding-top: 6px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--accent-strong);
+      color: #031525;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent);
+    }
+
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.16);
+      color: #a7f3d0;
+      border-color: var(--good-border);
+    }
+
+    .btn-emerald:hover {
+      background: rgba(16, 185, 129, 0.26);
+    }
+
+    .btn-ghost {
+      background: var(--surface-alt);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Zero-Upload Security Callout */
+    .callout {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(15, 26, 46, 0.96) 45%);
+      border: 1px solid var(--good-border);
+      border-left: 4px solid var(--good);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .callout-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--good-bg);
+      border: 1px solid var(--good-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .callout h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+      color: #d1fae5;
+    }
+
+    .callout p {
+      margin: 0 0 12px;
+      font-size: 0.93rem;
+      color: var(--text-soft);
+    }
+
+    .trust-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .trust-chip {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #a7f3d0;
+      background: rgba(6, 78, 59, 0.45);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+
+    /* Section Headers */
+    .section-head {
+      margin-bottom: 18px;
+    }
+
+    .section-kicker {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-size: 1.4rem;
+      letter-spacing: -0.015em;
+      color: #ffffff;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+      max-width: 78ch;
+    }
+
+    /* Interactive Showcase Cards */
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .showcase-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      box-shadow: var(--shadow-card);
+      min-width: 0;
+    }
+
+    .showcase-card-audit {
+      border-top: 3px solid var(--critical);
+    }
+
+    .showcase-card-diff {
+      border-top: 3px solid var(--good);
+    }
+
+    .card-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .tag-critical {
+      background: var(--critical-bg);
+      color: var(--critical);
+      border: 1px solid var(--critical-border);
+    }
+
+    .tag-good {
+      background: var(--good-bg);
+      color: var(--good);
+      border: 1px solid var(--good-border);
+    }
+
+    .tag-neutral {
+      background: var(--surface-alt);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .showcase-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+      color: #ffffff;
+    }
+
+    .showcase-card p {
+      margin: 0 0 16px;
+      font-size: 0.92rem;
+      color: var(--text-soft);
+    }
+
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .mini-stat {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      text-align: center;
+      min-width: 0;
+    }
+
+    .mini-stat strong {
+      display: block;
+      font-size: 1.08rem;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .mini-stat span {
+      display: block;
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .sev-c strong { color: var(--critical); }
+    .sev-h strong { color: var(--high); }
+    .sev-m strong { color: var(--medium); }
+    .sev-l strong { color: var(--low); }
+    .sev-g strong { color: var(--good); }
+
+    .delta-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--good-border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      margin-bottom: 14px;
+    }
+
+    .delta-scores {
+      font-size: 1.02rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .delta-before { color: var(--critical); }
+    .delta-arrow { color: var(--muted); padding: 0 6px; }
+    .delta-after { color: var(--good); }
+
+    .delta-badge {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #a7f3d0;
+      background: var(--good-bg);
+      border: 1px solid var(--good-border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+
+    .feature-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .feature-list li::before {
+      content: "+ ";
+      color: var(--accent);
+      font-weight: 800;
+    }
+
+    /* Downloadable Artefacts Row */
+    .artefact-strip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+    }
+
+    .artefact-strip-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .artefact-strip-head h3 {
+      margin: 0;
+      font-size: 0.98rem;
+      color: #ffffff;
+    }
+
+    .artefact-strip-head span {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .artefact-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .artefact-link {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      min-width: 0;
+    }
+
+    .artefact-link:hover {
+      border-color: var(--accent);
+      background: var(--surface-alt);
+      text-decoration: none;
+    }
+
+    .artefact-name {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--accent);
+      word-break: break-word;
+    }
+
+    .artefact-desc {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .artefact-meta {
+      font-size: 0.72rem;
+      color: var(--text-soft);
+      margin-top: auto;
+      padding-top: 6px;
+    }
+
+    /* Pure-CSS Evidence Tabs (Zero JS) */
+    .evidence-console {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+    }
+
+    .tab-radio {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 14px 18px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+    }
+
+    .tab-label {
+      cursor: pointer;
+      padding: 9px 15px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-soft);
+      font-size: 0.86rem;
+      font-weight: 700;
+      user-select: none;
+    }
+
+    .tab-label:hover {
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    #tab-rem001:checked ~ .tab-bar label[for="tab-rem001"],
+    #tab-ledger:checked ~ .tab-bar label[for="tab-ledger"] {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    #tab-rem001:focus-visible ~ .tab-bar label[for="tab-rem001"],
+    #tab-ledger:focus-visible ~ .tab-bar label[for="tab-ledger"] {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tab-panel {
+      display: none;
+      padding: 20px 22px 22px;
+    }
+
+    #tab-rem001:checked ~ .tab-panels .panel-rem001,
+    #tab-ledger:checked ~ .tab-panels .panel-ledger {
+      display: block;
+    }
+
+    .panel-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-meta-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      min-width: 0;
+    }
+
+    .panel-meta-left code {
+      color: #bae6fd;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 0.8rem;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .safety-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .safety-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--good-bg);
+      color: #a7f3d0;
+      border: 1px solid var(--good-border);
+    }
+
+    .code-window {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .code-window-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      background: #0a1222;
+      border-bottom: 1px solid var(--border);
+      border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .code-window pre {
+      margin: 0;
+      padding: 16px;
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 440px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--code-text);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: normal;
+      max-width: 100%;
+      tab-size: 2;
+      border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) var(--code-bg);
+    }
+
+    .ledger-verify-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--good-bg);
+      border: 1px solid var(--good-border);
+      margin-bottom: 14px;
+      font-size: 0.84rem;
+    }
+
+    .ledger-verify-bar strong {
+      color: #d1fae5;
+    }
+
+    .verify-sep {
+      color: rgba(167, 243, 208, 0.55);
+      padding: 0 6px;
+    }
+
+    .ledger-verify-hash {
+      font-size: 0.76rem;
+      color: #a7f3d0;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .ledger-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .ledger-entry-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      font-size: 0.8rem;
+      min-width: 0;
+    }
+
+    .ledger-entry-card.entry-approved {
+      border-top: 3px solid var(--good);
+    }
+
+    .ledger-entry-card.entry-denied {
+      border-top: 3px solid var(--critical);
+    }
+
+    .ledger-entry-card.entry-genesis {
+      border-top: 3px solid var(--accent);
+    }
+
+    .ledger-entry-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    .ledger-entry-meta {
+      margin: 0 0 8px;
+      display: grid;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+
+    .ledger-meta-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 6px;
+      align-items: baseline;
+    }
+
+    .ledger-meta-row dt {
+      font-weight: 600;
+      color: var(--text-soft);
+      white-space: nowrap;
+    }
+
+    .ledger-meta-row dd {
+      margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .ledger-meta-row dd code {
+      font-size: 0.66rem;
+      color: var(--code-text);
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .meta-sep {
+      color: var(--border-strong);
+      padding: 0 4px;
+    }
+
+    .ledger-hash-line {
+      font-size: 0.71rem;
+      color: #bae6fd;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 7px;
+      overflow-wrap: anywhere;
+      word-break: normal;
+    }
+
+    .denial-note {
+      margin-top: 6px;
+      font-size: 0.75rem;
+      color: #fecaca;
+    }
+
+    /* Governance Cards */
+    .gov-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    .gov-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .gov-card h3 {
+      margin: 0;
+      font-size: 1.02rem;
+      color: #ffffff;
+    }
+
+    .gov-citation {
+      font-size: 0.78rem;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .gov-desc {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-soft);
+    }
+
+    .badge-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .gov-badge {
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-soft);
+    }
+
+    .gov-badge-mapped {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: var(--accent-bg);
+      color: #e0f2fe;
+    }
+
+    .gov-badge-ce {
+      border-color: var(--good-border);
+      background: var(--good-bg);
+      color: #d1fae5;
+    }
+
+    .standards-footnote {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-md);
+      padding: 12px 16px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* 30-Second Quickstart */
+    .quickstart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .cmd-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      min-width: 0;
+    }
+
+    .cmd-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+    }
+
+    .cmd-card-head h3 {
+      margin: 0;
+      font-size: 0.92rem;
+      color: #ffffff;
+    }
+
+    .cmd-step {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-bg);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+
+    .cmd-card pre {
+      flex: 1;
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-size: 0.79rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: normal;
+      overflow-x: auto;
+      max-width: 100%;
+      tab-size: 2;
+      border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) var(--code-bg);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 26px 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+    }
+
+    .footer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 0;
+    }
+
+    .footer-meta strong {
+      color: var(--text);
+    }
+
+    .footer-sep {
+      color: var(--border-strong);
+      padding: 0 10px;
+      user-select: none;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: center;
+    }
+
+    .footer-links a {
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    .footer-links a:hover {
+      color: var(--accent);
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 980px) {
+      .metric-pills {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .showcase-grid,
+      .gov-grid,
+      .quickstart-grid,
+      .ledger-cards {
+        grid-template-columns: 1fr;
+      }
+
+      .artefact-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 0 14px;
+      }
+
+      .hero {
+        padding: 24px 18px 22px;
+      }
+
+      .metric-pills,
+      .artefact-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .mini-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .callout {
+        grid-template-columns: 1fr;
+        padding: 18px;
+      }
+
+      .showcase-card,
+      .tab-panel {
+        padding: 18px;
+      }
+
+      .btn {
+        width: 100%;
+      }
+
+      .footer-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+
+      .footer-sep {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="./index.html">
+        <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="8" fill="#0f1a2e" stroke="#38bdf8" stroke-width="1.5"/>
+          <path d="M16 5L25 9V16.2C25 21.4 21.1 25.5 16 27C10.9 25.5 7 21.4 7 16.2V9L16 5Z" fill="#0c2640" stroke="#38bdf8" stroke-width="1.6"/>
+          <circle cx="16" cy="12.5" r="2.1" fill="#34d399"/>
+          <circle cx="11.8" cy="19" r="1.8" fill="#38bdf8"/>
+          <circle cx="20.2" cy="19" r="1.8" fill="#38bdf8"/>
+          <path d="M16 14.6L12.8 17.6M16 14.6L19.2 17.6M13.6 19H18.4" stroke="#93c5fd" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <span>entra-ai-audit</span>
+        <span class="version-chip">v{{ report.tool_version }}</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary navigation">
+        <a href="#showcase">Live Demo Reports</a>
+        <a href="#evidence">Code &amp; Ledger</a>
+        <a href="#governance">Governance</a>
+        <a href="#quickstart">Quickstart</a>
+        <a class="nav-cta" href="https://github.com/rhysjwales/entra-ai-identity-auditor" rel="noopener noreferrer">GitHub Repo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <!-- Hero -->
+      <section class="hero" aria-label="AI Identity Threat Auditor Overview">
+        <div class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>Offline-First Microsoft Entra ID Security Console</span>
+        </div>
+        <h1>AI Identity Threat Auditor</h1>
+        <p class="hero-lead">
+          Deterministic attack-path analysis for Microsoft Entra ID AI agent blueprints, service principals,
+          managed identities and non-human identities (NHIs). Built for IAM engineers, Entra ID administrators,
+          CISOs and UK SMEs to uncover transitive privilege escalation, dry-run PowerShell remediations and
+          tamper-evident helpdesk reset verification without sending tenant data to the cloud.
+        </p>
+
+        <div class="metric-pills" aria-label="Live synthetic demo metrics">
+          <div class="metric-pill metric-pill-critical">
+            <span class="metric-value">{{ report.risk_summary.total_findings | pluralise('Finding') }}</span>
+            <span class="metric-label">Synthetic Demo Baseline</span>
+            <span class="metric-sub">
+              {{ report.risk_summary.severity_counts['CRITICAL'] }} Critical,
+              {{ report.risk_summary.severity_counts['HIGH'] }} High,
+              {{ report.risk_summary.severity_counts['MEDIUM'] }} Medium,
+              {{ report.risk_summary.severity_counts['LOW'] }} Low
+            </span>
+          </div>
+          <div class="metric-pill metric-pill-good">
+            <span class="metric-value">{{ diff.baseline_risk_score }} -&gt; {{ diff.current_risk_score }} Risk Score Delta</span>
+            <span class="metric-label">Grade {{ diff.baseline_grade }} -&gt; Grade {{ diff.current_grade }} ({{ diff.score_delta | pluralise('pt') }})</span>
+            <span class="metric-sub">{{ diff.remediated_count }} remediated, {{ diff.new_count | pluralise('regression') }}</span>
+          </div>
+          <div class="metric-pill metric-pill-accent">
+            <span class="metric-value">{{ rule_count }} NHI &amp; Agent {{ 'Rule' if rule_count == 1 else 'Rules' }}</span>
+            <span class="metric-label">NHI-001 to NHI-012</span>
+            <span class="metric-sub">Bounded BFS blast-radius traversal</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-value">100% Offline CLI</span>
+            <span class="metric-label">Zero Telemetry &amp; Zero JS</span>
+            <span class="metric-sub">Strict CSP reports &amp; -WhatIf scripts</span>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="./report.html">Open Executive Audit Report &rarr;</a>
+          <a class="btn btn-emerald" href="./diff.html">Open Before-and-After Diff &rarr;</a>
+          <a class="btn btn-ghost" href="#quickstart">30-Second Local Quickstart</a>
+        </div>
+      </section>
+
+      <!-- Zero-Upload Security Callout -->
+      <section class="callout" aria-label="Zero-upload security architecture">
+        <div class="callout-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h2>Why there is no "Drop JSON here" box</h2>
+          <p>
+            A real Microsoft Entra ID export contains sensitive tenant topology, OAuth consent grants,
+            service principal permissions and administrative accounts. No IAM engineer or CISO should ever
+            upload a live tenant snapshot to a third-party website. This static GitHub Pages showcase renders
+            exclusively from the bundled, public-safe synthetic UK SME tenant
+            (<strong>{{ report.tenant_display_name }}</strong>, <code>{{ report.primary_domain }}</code>).
+            Real tenant audits run 100% locally via the open-source Python CLI with zero telemetry and optional
+            strictly read-only Microsoft Graph ingestion.
+          </p>
+          <div class="trust-chips">
+            <span class="trust-chip">Zero Uploads</span>
+            <span class="trust-chip">Zero JavaScript</span>
+            <span class="trust-chip">Strict CSP Enforced</span>
+            <span class="trust-chip">Synthetic .example Data Only</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Showcase Cards & Downloads -->
+      <section id="showcase" aria-label="Interactive showcase reports and artefacts">
+        <div class="section-head">
+          <div class="section-kicker">Interactive Demo Showcase</div>
+          <h2>Explore Real Engine Outputs for {{ report.tenant_display_name }}</h2>
+          <p>
+            Every report and artefact below was generated directly by the real <code>entra-ai-audit</code> engine
+            against the synthetic UK SME fixtures (evaluated as of <code>{{ as_of_iso }}</code>).
+          </p>
+        </div>
+
+        <div class="showcase-grid">
+          <article class="showcase-card showcase-card-audit">
+            <div>
+              <div class="card-top-row">
+                <span class="card-tag tag-critical">Score {{ report.risk_summary.risk_score }}/100 - Grade {{ report.risk_summary.grade }}</span>
+                <span class="card-tag tag-neutral">report.html</span>
+              </div>
+              <h3>Executive Audit &amp; SVG Blast-Radius Graph</h3>
+              <p>
+                Single-file, strict-CSP executive evidence report featuring a deterministic risk gauge,
+                pure-Python inline SVG attack-path blast-radius graph, CSS-only severity filters and full
+                OWASP / NIST NCCoE / UK Cyber Essentials governance mappings.
+              </p>
+              <div class="mini-stats">
+                <div class="mini-stat sev-c">
+                  <strong>{{ report.risk_summary.severity_counts['CRITICAL'] }}</strong>
+                  <span>Critical</span>
+                </div>
+                <div class="mini-stat sev-h">
+                  <strong>{{ report.risk_summary.severity_counts['HIGH'] }}</strong>
+                  <span>High</span>
+                </div>
+                <div class="mini-stat sev-m">
+                  <strong>{{ report.risk_summary.severity_counts['MEDIUM'] }}</strong>
+                  <span>Medium</span>
+                </div>
+                <div class="mini-stat sev-l">
+                  <strong>{{ report.risk_summary.severity_counts['LOW'] }}</strong>
+                  <span>Low</span>
+                </div>
+              </div>
+              <ul class="feature-list">
+                <li>{{ attack_path_count }} transitive AI agent escalation {{ 'chain' if attack_path_count == 1 else 'chains' }} mapped via bounded BFS</li>
+                <li>{{ report.inventory.agent_blueprints }} AI agent {{ 'blueprint' if report.inventory.agent_blueprints == 1 else 'blueprints' }}, {{ report.inventory.service_principals }} service {{ 'principal' if report.inventory.service_principals == 1 else 'principals' }}, {{ report.inventory.managed_identities }} managed {{ 'identity' if report.inventory.managed_identities == 1 else 'identities' }}</li>
+                <li>Zero JavaScript, print-ready layout, collapsible JSON evidence blocks</li>
+              </ul>
+            </div>
+            <div>
+              <a class="btn btn-primary" href="./report.html">Open Executive Audit Report &rarr;</a>
+            </div>
+          </article>
+
+          <article class="showcase-card showcase-card-diff">
+            <div>
+              <div class="card-top-row">
+                <span class="card-tag tag-good">{{ diff.score_delta_summary }}</span>
+                <span class="card-tag tag-neutral">diff.html</span>
+              </div>
+              <h3>Before-and-After Remediation Delta</h3>
+              <p>
+                Side-by-side posture comparison tracking remediation progress across baseline and hardened
+                snapshots, highlighting eliminated Tier 0 escalation paths, persistent low-risk hygiene items
+                and CI regression gating via <code>--fail-on-new</code>.
+              </p>
+              <div class="delta-banner">
+                <div class="delta-scores">
+                  <span class="delta-before">{{ diff.baseline_risk_score }} (Grade {{ diff.baseline_grade }})</span>
+                  <span class="delta-arrow">-&gt;</span>
+                  <span class="delta-after">{{ diff.current_risk_score }} (Grade {{ diff.current_grade }})</span>
+                </div>
+                <span class="delta-badge">{{ diff.score_delta | pluralise('point') }}</span>
+              </div>
+              <div class="mini-stats">
+                <div class="mini-stat sev-g">
+                  <strong>{{ diff.remediated_count }}</strong>
+                  <span>Remediated</span>
+                </div>
+                <div class="mini-stat sev-c">
+                  <strong>{{ diff.new_count }}</strong>
+                  <span>New</span>
+                </div>
+                <div class="mini-stat sev-m">
+                  <strong>{{ diff.persistent_count }}</strong>
+                  <span>Persistent</span>
+                </div>
+                <div class="mini-stat">
+                  <strong>{{ diff.current_total_findings }}</strong>
+                  <span>Remaining</span>
+                </div>
+              </div>
+              <ul class="feature-list">
+                <li>Side-by-side inline SVG risk score gauges and category delta breakdown</li>
+                <li>All {{ diff.baseline_severity_counts['CRITICAL'] }} Critical and {{ diff.baseline_severity_counts['HIGH'] }} High baseline {{ 'finding' if (diff.baseline_severity_counts['CRITICAL'] + diff.baseline_severity_counts['HIGH']) == 1 else 'findings' }} remediated</li>
+                <li>{% if diff.new_count == 0 %}Zero newly introduced regressions across all 4 risk categories{% else %}{{ diff.new_count }} newly introduced {{ 'regression' if diff.new_count == 1 else 'regressions' }} flagged ({{ new_high_critical_count }} Critical/High){% endif %}</li>
+              </ul>
+            </div>
+            <div>
+              <a class="btn btn-emerald" href="./diff.html">Open Remediation Diff Report &rarr;</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="artefact-strip" aria-label="Downloadable sample artefacts">
+          <div class="artefact-strip-head">
+            <h3>Downloadable Sample Artefacts</h3>
+            <span>Generated directly from the synthetic {{ report.tenant_display_name }} fixtures</span>
+          </div>
+          <div class="artefact-grid">
+            {% for item in artefacts %}
+            <a class="artefact-link" href="./{{ item.filename }}" download="{{ item.filename }}">
+              <span class="artefact-name mono">{{ item.filename }}</span>
+              <span class="artefact-desc">{{ item.description }}</span>
+              <span class="artefact-meta">{{ item.format_label }} - {{ item.size_label }}</span>
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+
+      <!-- Real Code & Evidence Previews (Pure CSS Tabs, Zero JS) -->
+      <section id="evidence" aria-label="Live remediation script and reset-guard ledger previews">
+        <div class="section-head">
+          <div class="section-kicker">Real Code &amp; Evidence Previews</div>
+          <h2>Dry-Run Remediation &amp; Tamper-Evident Reset Guard</h2>
+          <p>
+            Switch tabs below (pure CSS, zero JavaScript) to inspect live outputs generated during this site build
+            by the real PowerShell remediation generator and SHA-256 hash-chained Helpdesk Reset Guard.
+          </p>
+        </div>
+
+        <div class="evidence-console">
+          <input class="tab-radio" type="radio" name="evidence-tabs" id="tab-rem001" checked>
+          <input class="tab-radio" type="radio" name="evidence-tabs" id="tab-ledger">
+
+          <div class="tab-bar" role="tablist" aria-label="Evidence preview tabs">
+            <label class="tab-label" for="tab-rem001">1. REM-001 Dry-Run PowerShell (-WhatIf)</label>
+            <label class="tab-label" for="tab-ledger">2. SHA-256 Reset Guard Ledger (reset-audit.jsonl)</label>
+          </div>
+
+          <div class="tab-panels">
+            <!-- Panel 1: REM-001 PowerShell Script -->
+            <div class="tab-panel panel-rem001">
+              <div class="panel-meta">
+                <div class="panel-meta-left">
+                  <span class="card-tag tag-critical">{{ rem001_finding.rule_id }} / {{ rem001_finding.severity.value }}</span>
+                  <code>{{ rem001_filename }}</code>
+                </div>
+                <div class="safety-badges">
+                  <span class="safety-badge">$WhatIfPreference = $true</span>
+                  <span class="safety-badge">Tenant ID Guardrail</span>
+                  <span class="safety-badge">Explicit -Execute Switch</span>
+                </div>
+              </div>
+              <div class="code-window">
+                <div class="code-window-head">
+                  <span>Generated by <code>entra-ai-audit remediate --dry-run</code> for subject <strong>{{ rem001_finding.subject_name }}</strong></span>
+                  <span>PowerShell 7.2+ / Microsoft.Graph</span>
+                </div>
+                <pre><code>{{ rem001_script }}</code></pre>
+              </div>
+            </div>
+
+            <!-- Panel 2: SHA-256 Reset Guard Ledger -->
+            <div class="tab-panel panel-ledger">
+              <div class="ledger-verify-bar">
+                <div>
+                  <strong>Hash Chain Verified: VALID</strong>
+                  <span class="verify-sep" aria-hidden="true">|</span>
+                  <span>{{ ledger_verification.records_checked | pluralise('record') }} checked (sequence {{ ledger_verification.first_sequence }} to {{ ledger_verification.last_sequence }}) via <code>verify_ledger()</code></span>
+                </div>
+                <div class="ledger-verify-hash mono">
+                  Chain head: {{ ledger_verification.latest_hash }}
+                </div>
+              </div>
+
+              <div class="ledger-cards">
+                {% for rec in ledger_records %}
+                <div class="ledger-entry-card {% if rec.ticket_id == 'GENESIS' %}entry-genesis{% elif rec.outcome == 'APPROVED' %}entry-approved{% else %}entry-denied{% endif %}">
+                  <div class="ledger-entry-head">
+                    <span>#{{ rec.sequence }} {{ rec.ticket_id }}</span>
+                    <span class="card-tag {% if rec.ticket_id == 'GENESIS' %}tag-neutral{% elif rec.outcome == 'APPROVED' %}tag-good{% else %}tag-critical{% endif %}">
+                      {% if rec.ticket_id == 'GENESIS' %}GENESIS{% else %}{{ rec.outcome }}{% endif %}
+                    </span>
+                  </div>
+                  <dl class="ledger-entry-meta">
+                    <div class="ledger-meta-row">
+                      <dt>Target:</dt>
+                      <dd><code>{{ rec.target_upn }}</code></dd>
+                    </div>
+                    <div class="ledger-meta-row">
+                      <dt>Tier:</dt>
+                      <dd>{{ rec.policy_tier | upper }}<span class="meta-sep" aria-hidden="true">|</span>Operator: {{ rec.operator_id }}</dd>
+                    </div>
+                    <div class="ledger-meta-row">
+                      <dt>Time:</dt>
+                      <dd>{{ rec.timestamp_utc }}</dd>
+                    </div>
+                  </dl>
+                  <div class="ledger-hash-line mono">
+                    prev: {{ rec.prev_hash[:16] }}...<br>
+                    hash: {{ rec.entry_hash[:16] }}...
+                  </div>
+                  {% if rec.denial_reason %}
+                  <div class="denial-note">{{ rec.denial_reason }}</div>
+                  {% endif %}
+                </div>
+                {% endfor %}
+              </div>
+
+              <div class="code-window">
+                <div class="code-window-head">
+                  <span>Real canonical <code>reset-audit.jsonl</code> lines produced by <code>init_ledger()</code> and <code>append_verification_record()</code></span>
+                  <span>SHA-256 JSONL</span>
+                </div>
+                <pre><code>{{ ledger_jsonl }}</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Governance Coverage Badges -->
+      <section id="governance" aria-label="Governance and security framework coverage">
+        <div class="section-head">
+          <div class="section-kicker">Verified 2026 Governance Alignment</div>
+          <h2>Mapped Security Frameworks &amp; Standards</h2>
+          <p>
+            Control mappings are loaded directly from <code>entra_ai_audit.mappings</code> using verified
+            published framework titles, IDs and thematic capability areas without invented citations.
+          </p>
+        </div>
+
+        <div class="gov-grid">
+          <article class="gov-card">
+            <div>
+              <h3>OWASP Top 10 for Agentic Applications (2026)</h3>
+              <div class="gov-citation">{{ owasp_citation }}</div>
+            </div>
+            <p class="gov-desc">
+              Maps all {{ rule_count }} detection {{ 'rule' if rule_count == 1 else 'rules' }} to published agentic risk identifiers
+              <code>ASI01</code> to <code>ASI10</code>. Highlighted badges indicate controls actively
+              mapped in the current rule catalogue.
+            </p>
+            <div class="badge-cloud">
+              {% for item in owasp_items %}
+              <span class="gov-badge {% if item.is_mapped %}gov-badge-mapped{% endif %}">{{ item.code }}: {{ item.name }}</span>
+              {% endfor %}
+            </div>
+          </article>
+
+          <article class="gov-card">
+            <div>
+              <h3>NIST NCCoE AI Agent Identity</h3>
+              <div class="gov-citation">{{ nist_citation }}</div>
+            </div>
+            <p class="gov-desc">
+              {{ nist_note }}
+            </p>
+            <div class="badge-cloud">
+              {% for area in nist_areas %}
+              <span class="gov-badge gov-badge-mapped">{{ area }}</span>
+              {% endfor %}
+            </div>
+          </article>
+
+          <article class="gov-card">
+            <div>
+              <h3>UK Cyber Essentials v3.3 / IASME Danzell</h3>
+              <div class="gov-citation">{{ ce_citation }}</div>
+            </div>
+            <p class="gov-desc">
+              {{ ce_cloud_note }}
+            </p>
+            <div class="badge-cloud">
+              {% for ctrl in ce_controls %}
+              <span class="gov-badge {% if ctrl.is_mapped %}gov-badge-ce{% endif %}">{{ ctrl.name }}</span>
+              {% endfor %}
+            </div>
+          </article>
+        </div>
+
+        <div class="standards-footnote">
+          <strong>Standards Verification Note:</strong> {{ standards_note }}
+        </div>
+      </section>
+
+      <!-- 30-Second Local Quickstart -->
+      <section id="quickstart" aria-label="30-second local quickstart commands">
+        <div class="section-head">
+          <div class="section-kicker">Run 100% Locally</div>
+          <h2>30-Second Local CLI Quickstart</h2>
+          <p>
+            Audit synthetic fixtures or your own Microsoft Entra ID tenant on a local workstation or CI runner
+            with Python 3.12+. Every command below matches the installed <code>entra-ai-audit</code> CLI.
+          </p>
+        </div>
+
+        <div class="quickstart-grid">
+          <div class="cmd-card">
+            <div class="cmd-card-head">
+              <h3>Install &amp; Run Offline Demo + Diff</h3>
+              <span class="cmd-step">Step 1</span>
+            </div>
+            <pre><code>git clone https://github.com/rhysjwales/entra-ai-identity-auditor.git
+cd entra-ai-identity-auditor
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install .
+
+# Generate HTML, Markdown, JSON and CSV demo reports
+entra-ai-audit --demo \
+  --out ./demo-output \
+  --format html,md,json,csv
+
+# Compare baseline vs remediated posture delta
+entra-ai-audit diff --demo --out ./diff-output</code></pre>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-card-head">
+              <h3>Scan Offline Snapshot or Read-Only Graph</h3>
+              <span class="cmd-step">Step 2</span>
+            </div>
+            <pre><code># Audit an offline tenant snapshot (zero network calls)
+entra-ai-audit scan \
+  --input ./fixtures/demo_tenant \
+  --out ./audit-output \
+  --format html,md,json,csv
+
+# Optional read-only live Graph mode (pip install ".[graph]")
+entra-ai-audit scan \
+  --graph \
+  --tenant-id 11111111-2222-4333-8444-555555555555 \
+  --auth-mode device-code \
+  --snapshot-out ./snapshots/live \
+  --out ./audit-output/live</code></pre>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-card-head">
+              <h3>Generate Dry-Run (-WhatIf) Remediation Scripts</h3>
+              <span class="cmd-step">Step 3</span>
+            </div>
+            <pre><code># Generate per-finding PowerShell 7 scripts (-WhatIf default)
+entra-ai-audit remediate \
+  --findings ./demo-output/findings.json \
+  --out ./demo-output/remediation \
+  --dry-run
+
+# Filter to a single rule (transitive AI agent escalation)
+entra-ai-audit remediate \
+  --findings ./demo-output/findings.json \
+  --out ./demo-output/remediation-nhi001 \
+  --rule NHI-001 \
+  --dry-run</code></pre>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-card-head">
+              <h3>Helpdesk Reset Guard &amp; Hash-Chain Verification</h3>
+              <span class="cmd-step">Step 4</span>
+            </div>
+            <pre><code># Initialise UK SME policy tiers and genesis hash-chain record
+entra-ai-audit reset-guard init \
+  --audit-log ./reset-audit.jsonl
+
+# Enforce privileged out-of-band verification
+entra-ai-audit reset-guard verify \
+  --audit-log ./reset-audit.jsonl \
+  --user admin.ops@severnvalleylogistics.example \
+  --tier privileged \
+  --operator helpdesk.op01 \
+  --ticket INC-2026-0412 \
+  --verified-id-ref vid-pres-9f3a2c11 \
+  --peer-admin-callback-ref cb-secadmin-20260615-0912 \
+  --step-up-method fido2_step_up \
+  --step-up-ref fido2-assert-7741 \
+  --directory-contact-confirmed
+
+# Verify SHA-256 chain integrity across every ledger line
+entra-ai-audit reset-guard audit-verify \
+  --audit-log ./reset-audit.jsonl</code></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <span><strong>Entra AI Identity Threat Auditor</strong> v{{ report.tool_version }}</span>
+        <span class="footer-sep" aria-hidden="true">|</span>
+        <span>Synthetic demo for {{ report.tenant_display_name }}</span>
+        <span class="footer-sep" aria-hidden="true">|</span>
+        <span>Zero JavaScript</span>
+        <span class="footer-sep" aria-hidden="true">|</span>
+        <span>Strict CSP</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/rhysjwales/entra-ai-identity-auditor" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/rhysjwales" rel="noopener noreferrer">GitHub (@rhysjwales)</a>
+        <a href="https://rhysj.wales" rel="noopener noreferrer">rhysj.wales</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

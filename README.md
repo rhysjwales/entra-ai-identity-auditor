@@ -171,6 +171,20 @@ The residual exposure score aggregates capped category sub-scores using fixed se
 
 Grade bands: `0 to 15` (`A`), `16 to 35` (`B`), `36 to 60` (`C`), `61 to 80` (`D`), `81 to 100` (`F`).
 
+## Live Demo Site (GitHub Pages)
+
+The repository includes a static, zero-upload GitHub Pages demo showcase generator (`scripts/build_demo_site.py`) that runs the real audit, diff, remediation, and reset-guard engines against the bundled synthetic `Severn Valley Logistics Ltd` fixtures. Every generated HTML page enforces a strict Content Security Policy with zero JavaScript and zero external assets.
+
+Build and preview `site/` locally:
+
+```bash
+pip install .
+python scripts/build_demo_site.py --out site
+python -m http.server --directory site 8000
+```
+
+Then open `http://localhost:8000` in your browser. The generated `site/` directory is ignored by Git and rebuilt automatically on pushes to `main` via `.github/workflows/pages.yml`.
+
 ## Documentation
 
 - [Helpdesk Reset Guard Runbook](docs/reset-guard-runbook.md)
