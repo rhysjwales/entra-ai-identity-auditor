@@ -1,10 +1,17 @@
-"""Core Entra ID principal and credential Pydantic v2 models."""
+"""Core Entra ID principal, group, PIM, Conditional Access, and credential models."""
 
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .enums import CredentialType, ManagedIdentityType, TrustTier
+from .enums import (
+    ConditionalAccessState,
+    CredentialType,
+    ManagedIdentityType,
+    PrincipalType,
+    RoleAssignmentKind,
+    TrustTier,
+)
 
 
 def ensure_utc(value: datetime | None) -> datetime | None:
@@ -77,6 +84,9 @@ class HumanUser(BaseModel):
     mfa_registered: bool = True
     fido2_registered: bool = False
     department: str = ""
+    user_type: str = Field(default="Member")
+    on_premises_sync_enabled: bool = False
+    is_break_glass: bool = False
     last_sign_in_date_time: datetime | None = None
 
     @field_validator("last_sign_in_date_time")
@@ -169,3 +179,106 @@ class AgentBlueprint(BaseModel):
     @classmethod
     def _normalise_dates(cls, value: datetime | None) -> datetime | None:
         return ensure_utc(value)
+
+
+class SecurityGroup(BaseModel):
+    """Microsoft Entra ID or hybrid on-premises synced security group."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(..., min_length=1)
+    display_name: str = Field(..., min_length=1)
+    is_role_assignable: bool = False
+    is_dynamic: bool = False
+    membership_rule: str | None = None
+    membership_rule_processing_state: str | None = None
+    on_premises_sync_enabled: bool = False
+    on_premises_sam_account_name: str | None = None
+    member_ids: tuple[str, ...] = ()
+    owner_ids: tuple[str, ...] = ()
+    assigned_roles: tuple[str, ...] = ()
+    assigned_app_ids: tuple[str, ...] = ()
+    created_date_time: datetime | None = None
+    last_activity_date_time: datetime | None = None
+
+    @field_validator("created_date_time", "last_activity_date_time")
+    @classmethod
+    def _normalise_group_dates(cls, value: datetime | None) -> datetime | None:
+        return ensure_utc(value)
+
+
+class DirectoryRoleAssignment(BaseModel):
+    """Entra ID directory role assignment (standing active or PIM eligible)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(..., min_length=1)
+    principal_id: str = Field(..., min_length=1)
+    principal_type: PrincipalType = PrincipalType.HUMAN_USER
+    role_name: str = Field(..., min_length=1)
+    role_definition_id: str = Field(default="")
+    assignment_kind: RoleAssignmentKind = RoleAssignmentKind.ACTIVE
+    start_date_time: datetime | None = None
+    end_date_time: datetime | None = None
+    is_break_glass: bool = False
+
+    @field_validator("start_date_time", "end_date_time")
+    @classmethod
+    def _normalise_role_dates(cls, value: datetime | None) -> datetime | None:
+        return ensure_utc(value)
+
+
+class RoleActivationPolicy(BaseModel):
+    """Entra ID PIM role activation policy settings for a directory role."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role_name: str = Field(..., min_length=1)
+    role_definition_id: str = Field(default="")
+    requires_mfa: bool = False
+    requires_phishing_resistant_mfa: bool = False
+    requires_auth_context: bool = False
+    requires_approval: bool = False
+    max_activation_duration_hours: float = Field(default=8.0, gt=0)
+    requires_justification: bool = True
+
+
+class ConditionalAccessPolicy(BaseModel):
+    """Microsoft Entra Conditional Access policy snapshot model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(..., min_length=1)
+    display_name: str = Field(..., min_length=1)
+    state: ConditionalAccessState = ConditionalAccessState.ENABLED
+    include_users: tuple[str, ...] = ()
+    exclude_users: tuple[str, ...] = ()
+    include_groups: tuple[str, ...] = ()
+    exclude_groups: tuple[str, ...] = ()
+    include_roles: tuple[str, ...] = ()
+    exclude_roles: tuple[str, ...] = ()
+    include_applications: tuple[str, ...] = ()
+    exclude_applications: tuple[str, ...] = ()
+    client_app_types: tuple[str, ...] = ()
+    grant_controls: tuple[str, ...] = ()
+    authentication_strength: str | None = None
+    user_risk_levels: tuple[str, ...] = ()
+    sign_in_risk_levels: tuple[str, ...] = ()
+    include_locations: tuple[str, ...] = ()
+    exclude_locations: tuple[str, ...] = ()
+    targets_workload_identities: bool = False
+    include_service_principals: tuple[str, ...] = ()
+    exclude_service_principals: tuple[str, ...] = ()
+
+
+class UserAuthMethodSummary(BaseModel):
+    """Per-user registered authentication methods summary."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user_id: str = Field(..., min_length=1)
+    user_principal_name: str = Field(default="")
+    display_name: str = Field(default="")
+    methods_registered: tuple[str, ...] = ()
+    is_privileged: bool = False
+    default_method: str | None = None

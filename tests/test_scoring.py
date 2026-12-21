@@ -73,7 +73,13 @@ def test_grade_band_boundaries(score: int, expected_grade: str) -> None:
     assert grade == expected_grade
 
 
-def test_demo_snapshot_scores_98_grade_f(demo_snapshot: TenantSnapshot) -> None:
-    report = run_audit(demo_snapshot)
-    assert report.risk_summary.risk_score == 98
-    assert report.risk_summary.grade == "F"
+def test_demo_snapshot_scores_97_all_packs_and_98_nhi_only(demo_snapshot: TenantSnapshot) -> None:
+    report_all = run_audit(demo_snapshot, packs="all")
+    assert report_all.risk_summary.risk_score == 97
+    assert report_all.risk_summary.v1_nhi_score == 98
+    assert report_all.risk_summary.grade == "F"
+
+    report_nhi = run_audit(demo_snapshot, packs="nhi")
+    assert report_nhi.risk_summary.risk_score == 98
+    assert report_nhi.risk_summary.v1_nhi_score == 98
+    assert report_nhi.risk_summary.grade == "F"

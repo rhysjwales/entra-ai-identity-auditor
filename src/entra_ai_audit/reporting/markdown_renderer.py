@@ -45,7 +45,11 @@ def _build_mermaid_lines(report: AuditReport) -> list[str]:
     for finding in report.findings:
         for edge in finding.attack_edges:
             src_id = _mermaid_id(edge.source_id)
-            if edge.edge_type in (EdgeType.DERIVES_FROM_BLUEPRINT, EdgeType.DELEGATES_TO_PARENT):
+            if edge.edge_type in (
+                EdgeType.DERIVES_FROM_BLUEPRINT,
+                EdgeType.DELEGATES_TO_PARENT,
+                EdgeType.MEMBER_OF,
+            ):
                 tgt_id = _mermaid_id(edge.target_id)
                 tgt_label = _safe_mermaid_label(edge.target_name)
                 arrow_label = _safe_mermaid_label(edge.edge_type.value)

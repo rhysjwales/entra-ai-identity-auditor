@@ -88,8 +88,9 @@ def test_markdown_and_json_reports_contain_expected_sections(
     assert "SP 1800-" not in md
 
     parsed = json.loads(raw_json)
-    assert parsed["risk_summary"]["risk_score"] == 98
-    assert len(parsed["findings"]) == 18
+    assert parsed["risk_summary"]["risk_score"] == 97
+    assert parsed["risk_summary"]["v1_nhi_score"] == 98
+    assert len(parsed["findings"]) == 33
 
 
 def test_mermaid_node_ids_do_not_collide_for_same_resource_guid(
@@ -193,8 +194,8 @@ def test_not_evaluated_checks_render_in_html_markdown_json_and_csv(
     evals_by_rule = {e["rule_id"]: e for e in parsed_json["check_evaluations"]}
     assert evals_by_rule["NHI-010"]["status"] == "NOT_EVALUATED"
     assert evals_by_rule["NHI-010"]["reason"] == "telemetry_unavailable"
-    assert evals_by_rule["PIM-003"]["status"] == "NOT_EVALUATED"
-    assert evals_by_rule["PIM-003"]["reason"] == "licence_required"
+    assert evals_by_rule["PIM-002"]["status"] == "NOT_EVALUATED"
+    assert evals_by_rule["PIM-002"]["reason"] == "licence_required"
     assert evals_by_rule["CA-003"]["status"] == "NOT_EVALUATED"
     assert evals_by_rule["CA-003"]["reason"] == "licence_required"
 
@@ -205,7 +206,7 @@ def test_not_evaluated_checks_render_in_html_markdown_json_and_csv(
     assert "Checks Not Evaluated (3)" in html_out
     assert "NHI-010" in html_out
     assert "telemetry_unavailable" in html_out
-    assert "PIM-003" in html_out
+    assert "PIM-002" in html_out
     assert "CA-003" in html_out
     assert "licence_required" in html_out
     assert "\u2014" not in html_out and "\u2013" not in html_out
@@ -215,7 +216,7 @@ def test_not_evaluated_checks_render_in_html_markdown_json_and_csv(
     assert "## Checks Not Evaluated (3)" in md_out
     assert "`NHI-010`" in md_out
     assert "`telemetry_unavailable`" in md_out
-    assert "`PIM-003`" in md_out
+    assert "`PIM-002`" in md_out
     assert "`CA-003`" in md_out
     assert "`licence_required`" in md_out
     assert "\u2014" not in md_out and "\u2013" not in md_out
@@ -229,7 +230,7 @@ def test_not_evaluated_checks_render_in_html_markdown_json_and_csv(
         if row[2] == "NOT_EVALUATED"
     ]
     by_rule_csv = {r["rule_id"]: r for r in not_eval_rows}
-    assert set(by_rule_csv.keys()) == {"NHI-010", "PIM-003", "CA-003"}
+    assert set(by_rule_csv.keys()) == {"NHI-010", "PIM-002", "CA-003"}
     assert by_rule_csv["NHI-010"]["remediation_id"] == "telemetry_unavailable"
-    assert by_rule_csv["PIM-003"]["remediation_id"] == "licence_required"
+    assert by_rule_csv["PIM-002"]["remediation_id"] == "licence_required"
     assert by_rule_csv["CA-003"]["remediation_id"] == "licence_required"

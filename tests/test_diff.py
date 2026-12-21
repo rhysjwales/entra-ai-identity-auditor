@@ -58,16 +58,17 @@ def test_demo_and_remediated_diff_computes_exact_delta() -> None:
     diff_report = compute_diff(baseline, current)
 
     assert diff_report.tenant_id == baseline.tenant_id == current.tenant_id
-    assert diff_report.baseline_risk_score == 98
+    assert diff_report.compared_packs == ("nhi", "groups", "pim", "ca")
+    assert diff_report.baseline_risk_score == 97
     assert diff_report.baseline_grade == "F"
-    assert diff_report.current_risk_score == 9
+    assert diff_report.current_risk_score == 3
     assert diff_report.current_grade == "A"
-    assert diff_report.score_delta == -89
-    assert diff_report.score_delta_summary == "98 (Grade F) -> 9 (Grade A), -89 pts"
+    assert diff_report.score_delta == -94
+    assert diff_report.score_delta_summary == "97 (Grade F) -> 3 (Grade A), -94 pts"
 
-    assert diff_report.baseline_total_findings == 18
+    assert diff_report.baseline_total_findings == 33
     assert diff_report.current_total_findings == 3
-    assert diff_report.remediated_count == 16
+    assert diff_report.remediated_count == 31
     assert diff_report.persistent_count == 2
     assert diff_report.new_count == 1
 
@@ -80,13 +81,18 @@ def test_demo_and_remediated_diff_computes_exact_delta() -> None:
         ("NHI-012", "20000000-0000-4000-8000-000000000003"),
     ]
 
-    assert diff_report.remediated_severity_counts["CRITICAL"] == 6
-    assert diff_report.remediated_severity_counts["HIGH"] == 5
+    assert diff_report.remediated_severity_counts["CRITICAL"] == 11
+    assert diff_report.remediated_severity_counts["HIGH"] == 14
     assert diff_report.new_severity_counts["MEDIUM"] == 1
+
+    # NHI-only diff preserves exact v1 score delta (98 -> 9, -89 pts)
+    nhi_diff = compute_diff(baseline, current, packs=("nhi",))
+    assert nhi_diff.score_delta_summary == "98 (Grade F) -> 9 (Grade A), -89 pts"
+    assert nhi_diff.remediated_count == 16
 
 
 def test_compute_diff_handles_regressions_and_identical_reports() -> None:
-    baseline = run_audit(load_remediated_snapshot())
+    baseline = run_audit(load_remediated_snapshot(), packs="nhi")
     same_diff = compute_diff(baseline, baseline)
     assert same_diff.score_delta == 0
     assert same_diff.remediated_count == 0
@@ -131,7 +137,7 @@ def test_diff_html_strict_csp_zero_js_and_escaping() -> None:
     assert "\u2014" not in html
     assert "\u2013" not in html
     assert html.lower().count("<svg") == 2
-    assert "98 (Grade F) -&gt; 9 (Grade A), -89 pts" in html
+    assert "97 (Grade F) -&gt; 3 (Grade A), -94 pts" in html
     assert "Newly Introduced Findings" in html
     assert "Remediated Findings" in html
     assert "Persistent Findings" in html
@@ -144,25 +150,25 @@ def test_diff_markdown_json_and_csv_renderers() -> None:
     )
 
     md = render_diff_markdown(diff_report)
-    assert "98 (Grade F) -> 9 (Grade A), -89 pts" in md
+    assert "97 (Grade F) -> 3 (Grade A), -94 pts" in md
     assert "Newly Introduced Findings (1)" in md
-    assert "Remediated Findings (16)" in md
+    assert "Remediated Findings (31)" in md
     assert "Persistent Findings (2)" in md
     assert "\u2014" not in md and "\u2013" not in md
 
     parsed = json.loads(render_diff_json(diff_report))
-    assert parsed["score_delta"] == -89
-    assert parsed["remediated_count"] == 16
+    assert parsed["score_delta"] == -94
+    assert parsed["remediated_count"] == 31
     assert parsed["new_count"] == 1
     assert parsed["persistent_count"] == 2
 
     csv_text = render_diff_csv(diff_report)
     rows = list(csv.reader(io.StringIO(csv_text)))
     assert tuple(rows[0]) == DIFF_CSV_COLUMNS
-    assert len(rows) - 1 == 16 + 1 + 2
+    assert len(rows) - 1 == 31 + 1 + 2
     statuses = [r[0] for r in rows[1:]]
     assert statuses.count("NEW") == 1
-    assert statuses.count("REMEDIATED") == 16
+    assert statuses.count("REMEDIATED") == 31
     assert statuses.count("PERSISTENT") == 2
 
 
@@ -181,10 +187,10 @@ def test_cli_diff_demo_succeeds_fast_and_writes_outputs(tmp_path: Path) -> None:
     assert (out_dir / "diff.md").is_file()
     assert (out_dir / "diff.json").is_file()
     assert (out_dir / "diff.csv").is_file()
-    assert "98 (Grade F) -> 9 (Grade A), -89 pts" in result.output
+    assert "97 (Grade F) -> 3 (Grade A), -94 pts" in result.output
 
     payload = json.loads((out_dir / "diff.json").read_text(encoding="utf-8"))
-    assert payload["remediated_count"] == 16
+    assert payload["remediated_count"] == 31
     assert payload["new_count"] == 1
     assert payload["persistent_count"] == 2
 

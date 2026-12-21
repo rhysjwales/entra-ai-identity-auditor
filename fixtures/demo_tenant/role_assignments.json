@@ -1,0 +1,68 @@
+[
+  {
+    "id": "ra-0001",
+    "principal_id": "10000000-0000-4000-8000-000000000001",
+    "principal_type": "HumanUser",
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "assignment_kind": "active",
+    "start_date_time": "2024-01-10T09:00:00Z",
+    "end_date_time": null,
+    "is_break_glass": false
+  },
+  {
+    "id": "ra-0002",
+    "principal_id": "10000000-0000-4000-8000-000000000009",
+    "principal_type": "HumanUser",
+    "role_name": "Application Administrator",
+    "role_definition_id": "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3",
+    "assignment_kind": "active",
+    "start_date_time": "2024-06-01T09:00:00Z",
+    "end_date_time": null,
+    "is_break_glass": false
+  },
+  {
+    "id": "ra-0003",
+    "principal_id": "10000000-0000-4000-8000-000000000006",
+    "principal_type": "HumanUser",
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "assignment_kind": "active",
+    "start_date_time": "2024-01-05T09:00:00Z",
+    "end_date_time": null,
+    "is_break_glass": true
+  },
+  {
+    "id": "ra-0004",
+    "principal_id": "10000000-0000-4000-8000-000000000002",
+    "principal_type": "HumanUser",
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "assignment_kind": "eligible",
+    "start_date_time": "2025-01-01T00:00:00Z",
+    "end_date_time": "2027-01-01T00:00:00Z",
+    "is_break_glass": false
+  },
+  {
+    "id": "ra-0005",
+    "principal_id": "10000000-0000-4000-8000-000000000007",
+    "principal_type": "HumanUser",
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "assignment_kind": "eligible",
+    "start_date_time": "2025-03-01T00:00:00Z",
+    "end_date_time": "2027-03-01T00:00:00Z",
+    "is_break_glass": false
+  },
+  {
+    "id": "ra-0006",
+    "principal_id": "10000000-0000-4000-8000-000000000003",
+    "principal_type": "HumanUser",
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "assignment_kind": "eligible",
+    "start_date_time": "2025-05-01T00:00:00Z",
+    "end_date_time": "2027-05-01T00:00:00Z",
+    "is_break_glass": false
+  }
+]

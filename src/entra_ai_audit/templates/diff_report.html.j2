@@ -65,6 +65,7 @@
     .container {
       max-width: 1180px;
       margin: 0 auto;
+      min-width: 0;
     }
 
     .banner {
@@ -74,6 +75,9 @@
       border-radius: 12px;
       padding: 22px 24px;
       margin-bottom: 20px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .banner h1 {
@@ -99,6 +103,9 @@
 
     .meta-item {
       flex: 0 1 auto;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     .meta-item strong {
@@ -119,6 +126,9 @@
       border-radius: 12px;
       padding: 20px 22px;
       margin-bottom: 20px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .section-card h2 {
@@ -151,6 +161,13 @@
       background: var(--surface-alt);
       border: 1px solid var(--border);
       border-radius: 10px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .gauge-panel svg {
+      max-width: 100%;
+      height: auto;
     }
 
     .gauge-label {
@@ -178,6 +195,7 @@
       border: 2px solid var(--border);
       background: var(--surface-alt);
       min-width: 220px;
+      max-width: 100%;
     }
 
     .delta-centre.delta-improved {
@@ -221,7 +239,7 @@
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
       gap: 14px;
       margin-bottom: 18px;
     }
@@ -231,6 +249,7 @@
       padding: 14px 16px;
       border: 1px solid var(--border);
       background: var(--surface-alt);
+      min-width: 0;
     }
 
     .kpi-tile .kpi-num {
@@ -256,8 +275,19 @@
 
     .two-col-tables {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
       gap: 18px;
+    }
+
+    .two-col-tables > * {
+      min-width: 0;
+    }
+
+    .table-scroll {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     table {
@@ -322,6 +352,9 @@
       margin-bottom: 12px;
       background: var(--surface-alt);
       break-inside: avoid;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .finding-card.status-NEW { border-left-color: var(--bad); }
@@ -363,6 +396,8 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 12px;
+      min-width: 0;
+      max-width: 100%;
     }
 
     summary {
@@ -379,6 +414,7 @@
       background: var(--code-bg);
       color: var(--code-text);
       font-size: 0.78rem;
+      max-width: 100%;
       overflow-x: auto;
     }
 
@@ -398,9 +434,31 @@
       margin-top: 24px;
     }
 
+    @media (max-width: 640px) {
+      body {
+        padding: 14px 10px 36px;
+      }
+      .banner, .section-card {
+        padding: 16px 14px;
+      }
+      .delta-centre {
+        min-width: 0;
+        width: 100%;
+        padding: 14px 16px;
+      }
+      .nowrap,
+      .delta-summary-line,
+      .finding-meta code,
+      .finding-meta .meta-token {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+
     @media print {
       body { background: #ffffff; color: #000000; padding: 0; }
       .section-card, .banner, .finding-card { background: #ffffff; border-color: #94a3b8; }
+      .table-scroll { overflow-x: visible; }
       pre { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
     }
   </style>
@@ -417,6 +475,9 @@
         <div class="meta-item"><strong>Baseline As-Of (UTC)</strong><span class="nowrap">{{ diff.baseline_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
         <div class="meta-item"><strong>Current As-Of (UTC)</strong><span class="nowrap">{{ diff.current_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
         <div class="meta-item"><strong>Auditor Version</strong><span class="nowrap">v{{ diff.tool_version }}</span></div>
+        {% if diff.compared_packs %}
+        <div class="meta-item"><strong>Compared Packs</strong><span>{{ diff.compared_packs | join(", ") }}</span></div>
+        {% endif %}
       </div>
     </header>
 
@@ -472,7 +533,7 @@
       </div>
 
       <div class="two-col-tables">
-        <div>
+        <div class="table-scroll">
           <table>
             <thead>
               <tr>
@@ -499,7 +560,7 @@
           </table>
         </div>
 
-        <div>
+        <div class="table-scroll">
           <table>
             <thead>
               <tr>
@@ -525,6 +586,35 @@
           </table>
         </div>
       </div>
+
+      {% if diff.pack_deltas %}
+      <div class="table-scroll" style="margin-top: 18px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Hygiene Pack</th>
+              <th class="num">Weight</th>
+              <th class="num">Baseline Score</th>
+              <th class="num">Current Score</th>
+              <th class="num">Findings</th>
+              <th class="num">Delta</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pd in diff.pack_deltas %}
+            <tr>
+              <td><strong>{{ pd.pack_name }}</strong> (<code>{{ pd.pack_id }}</code>)</td>
+              <td class="num">{{ (pd.weight * 100) | round(0) | int }}%</td>
+              <td class="num">{{ pd.baseline_score }} (Grade {{ pd.baseline_grade }})</td>
+              <td class="num">{{ pd.current_score }} (Grade {{ pd.current_grade }})</td>
+              <td class="num">{{ pd.baseline_finding_count }} -&gt; {{ pd.current_finding_count }}</td>
+              <td class="num"><strong>{{ "+" if pd.score_delta > 0 else "" }}{{ pd.score_delta }} pts</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
     </section>
 
     <section class="section-card" aria-label="Newly Introduced Findings">

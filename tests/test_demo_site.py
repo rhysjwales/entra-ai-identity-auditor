@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from entra_ai_audit import __version__
 from entra_ai_audit.engine.diff import compute_diff
 from entra_ai_audit.engine.runner import run_audit
 from entra_ai_audit.ingest.loader import load_demo_snapshot, load_remediated_snapshot
@@ -272,7 +273,7 @@ def test_index_metric_pills_and_content_match_real_engine_outputs(
         f"Grade {diff_report.baseline_grade} -&gt; Grade {diff_report.current_grade} "
         f"({diff_report.score_delta} pts)" in index_html
     )
-    assert f"{len(RULE_CONTROL_MAPPINGS)} NHI &amp; Agent Rules" in index_html
+    assert f"{len(RULE_CONTROL_MAPPINGS)} Modular Hygiene Rules" in index_html
     assert "100% Offline CLI" in index_html
 
     # Zero-upload security callout
@@ -315,7 +316,7 @@ def test_site_report_and_diff_copies_include_back_to_demo_hub_nav(
 
     # Real report & diff numbers intact
     assert "Attack-Path and Blast-Radius Graph" in report_html
-    assert "98 (Grade F) -&gt; 9 (Grade A), -89 pts" in diff_html
+    assert "97 (Grade F) -&gt; 3 (Grade A), -94 pts" in diff_html
 
 
 def test_pluralise_helper_and_rendered_counts(built_demo_site: Path) -> None:
@@ -335,7 +336,7 @@ def test_pluralise_helper_and_rendered_counts(built_demo_site: Path) -> None:
     index_html = (built_demo_site / "index.html").read_text(encoding="utf-8")
 
     # Hero delta pill and diff card use singular "1 regression"
-    assert "16 remediated, 1 regression" in index_html
+    assert "31 remediated, 1 regression" in index_html
     assert "1 newly introduced regression flagged (0 Critical/High)" in index_html
 
     # Guard against grammatical pluralisation bugs for any count of 1
@@ -392,3 +393,40 @@ def test_code_previews_scroll_or_wrap_without_clipped_parents(built_demo_site: P
     assert re.search(r"padding\s*:", footer_sep_body), (
         ".footer-sep must define explicit spacing around footer separators"
     )
+
+
+def test_auditor_version_matches_package_version_everywhere(built_demo_site: Path) -> None:
+    expected = f"v{__version__}"
+    for page in ("index.html", "report.html", "diff.html", "report.md", "diff.md"):
+        content = (built_demo_site / page).read_text(encoding="utf-8")
+        assert expected in content, f"Expected package version '{expected}' in {page}"
+        assert "v1.2.0" not in content, f"Stale version v1.2.0 found in {page}"
+
+
+def test_report_and_diff_wrap_every_table_in_table_scroll(built_demo_site: Path) -> None:
+    for page in ("report.html", "diff.html"):
+        html = (built_demo_site / page).read_text(encoding="utf-8")
+        style_match = re.search(r"<style>(.*?)</style>", html, flags=re.DOTALL)
+        assert style_match is not None, f"Missing <style> block in {page}"
+        css = style_match.group(1)
+
+        ts_match = re.search(r"\.table-scroll\s*\{([^}]+)\}", css, flags=re.DOTALL)
+        assert ts_match is not None, f"Missing .table-scroll CSS rule in {page}"
+        ts_body = ts_match.group(1)
+        assert re.search(r"max-width\s*:\s*100%", ts_body), (
+            f".table-scroll must set max-width: 100% in {page}"
+        )
+        assert re.search(r"overflow-x\s*:\s*auto", ts_body), (
+            f".table-scroll must set overflow-x: auto in {page}"
+        )
+
+        # Every <table> must be immediately preceded by a <div class="table-scroll" ...>
+        table_count = len(re.findall(r"<table\b", html))
+        wrapped_count = len(
+            re.findall(r'<div class="table-scroll"[^>]*>\s*<table\b', html, flags=re.DOTALL)
+        )
+        assert table_count > 0, f"Expected at least one table in {page}"
+        assert wrapped_count == table_count, (
+            f"All {table_count} tables in {page} must be wrapped in <div class=\"table-scroll\"> "
+            f"(only {wrapped_count} wrapped)"
+        )

@@ -23,7 +23,7 @@ class ControlMapping(BaseModel):
 
 
 class AuditFinding(BaseModel):
-    """Single deterministic finding produced by an NHI detection rule."""
+    """Single deterministic finding produced by a hygiene detection rule."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -55,6 +55,24 @@ class CategoryScore(BaseModel):
     finding_count: int = Field(..., ge=0)
 
 
+class PackScore(BaseModel):
+    """Bounded 0 to 100 risk scorecard for a single modular hygiene pack."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    pack_id: str = Field(..., min_length=1)
+    pack_name: str = Field(..., min_length=1)
+    score: int = Field(..., ge=0, le=100)
+    grade: str = Field(..., min_length=1, max_length=2)
+    weight: float = Field(..., ge=0.0, le=1.0)
+    finding_count: int = Field(..., ge=0)
+    severity_counts: dict[str, int]
+    rules_evaluated: int = Field(..., ge=0)
+    rules_not_evaluated: int = Field(..., ge=0)
+    total_rules: int = Field(..., ge=0)
+    coverage_pct: int = Field(..., ge=0, le=100)
+
+
 class TenantRiskSummary(BaseModel):
     """Aggregated deterministic 0 to 100 risk score and severity summary."""
 
@@ -67,10 +85,16 @@ class TenantRiskSummary(BaseModel):
     total_findings: int = Field(..., ge=0)
     severity_counts: dict[str, int]
     category_scores: tuple[CategoryScore, ...]
+    v1_nhi_score: int | None = Field(default=None, ge=0, le=100)
+    pack_scores: tuple[PackScore, ...] = ()
+    evaluated_packs: tuple[str, ...] = ()
+    rules_evaluated: int = Field(default=0, ge=0)
+    rules_total: int = Field(default=0, ge=0)
+    rule_coverage_pct: int = Field(default=100, ge=0, le=100)
 
 
 class InventorySummary(BaseModel):
-    """Counts of audited identities and permission records in the snapshot."""
+    """Counts of audited identities and policy records in the snapshot."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -80,6 +104,11 @@ class InventorySummary(BaseModel):
     agent_blueprints: int = Field(..., ge=0)
     oauth2_permission_grants: int = Field(..., ge=0)
     app_role_assignments: int = Field(..., ge=0)
+    groups: int = Field(default=0, ge=0)
+    role_assignments: int = Field(default=0, ge=0)
+    role_policies: int = Field(default=0, ge=0)
+    conditional_access_policies: int = Field(default=0, ge=0)
+    auth_methods: int = Field(default=0, ge=0)
 
 
 class CheckEvaluation(BaseModel):
@@ -97,18 +126,19 @@ class CheckEvaluation(BaseModel):
 
 
 class AuditReport(BaseModel):
-    """Complete deterministic output of an offline Entra AI identity audit."""
+    """Complete deterministic output of an offline Entra identity hygiene audit."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     tool_version: str
-    schema_version: str = "1.0.0"
+    schema_version: str = "2.0.0"
     tenant_id: str
     tenant_display_name: str
     primary_domain: str
     as_of_date: datetime
     source_mode: str
     generated_at_utc: datetime
+    enabled_packs: tuple[str, ...] = ()
     inventory: InventorySummary
     risk_summary: TenantRiskSummary
     findings: tuple[AuditFinding, ...]
@@ -116,6 +146,7 @@ class AuditReport(BaseModel):
     sign_in_telemetry_available: bool = True
     entra_p2_enabled: bool | None = None
     workload_id_premium_enabled: bool | None = None
+    security_defaults_enabled: bool | None = None
     collection_status: dict[str, str] = Field(default_factory=dict)
     standards_note: str
 

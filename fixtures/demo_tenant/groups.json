@@ -1,0 +1,79 @@
+[
+  {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "display_name": "SG-Hybrid-IT-Support",
+    "is_role_assignable": false,
+    "is_dynamic": false,
+    "on_premises_sync_enabled": true,
+    "on_premises_sam_account_name": "AD-SVL-IT-Support",
+    "member_ids": [
+      "10000000-0000-4000-8000-000000000008"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "assigned_roles": [],
+    "assigned_app_ids": [],
+    "created_date_time": "2024-02-10T09:00:00Z",
+    "last_activity_date_time": "2026-06-10T10:00:00Z"
+  },
+  {
+    "id": "50000000-0000-4000-8000-000000000002",
+    "display_name": "SG-Role-AppAdmins",
+    "is_role_assignable": true,
+    "is_dynamic": false,
+    "on_premises_sync_enabled": false,
+    "member_ids": [
+      "50000000-0000-4000-8000-000000000001"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000005"
+    ],
+    "assigned_roles": [
+      "Application Administrator"
+    ],
+    "assigned_app_ids": [],
+    "created_date_time": "2024-05-01T11:30:00Z",
+    "last_activity_date_time": "2026-01-10T09:00:00Z"
+  },
+  {
+    "id": "50000000-0000-4000-8000-000000000003",
+    "display_name": "SG-Dyn-Finance-ERP-Access",
+    "is_role_assignable": false,
+    "is_dynamic": true,
+    "membership_rule": "(user.userPrincipalName -contains 'finance')",
+    "membership_rule_processing_state": "Paused",
+    "on_premises_sync_enabled": false,
+    "member_ids": [
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "assigned_roles": [],
+    "assigned_app_ids": [
+      "20000000-0000-4000-8000-000000000004"
+    ],
+    "created_date_time": "2025-03-15T14:00:00Z",
+    "last_activity_date_time": "2026-06-05T12:00:00Z"
+  },
+  {
+    "id": "50000000-0000-4000-8000-000000000004",
+    "display_name": "SG-Clean-Security-Reviewers",
+    "is_role_assignable": false,
+    "is_dynamic": true,
+    "membership_rule": "(user.userType -eq 'Member') and (user.department -eq 'Information Security')",
+    "membership_rule_processing_state": "On",
+    "on_premises_sync_enabled": false,
+    "member_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "owner_ids": [
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "assigned_roles": [],
+    "assigned_app_ids": [],
+    "created_date_time": "2025-06-01T08:00:00Z",
+    "last_activity_date_time": "2026-06-14T08:00:00Z"
+  }
+]

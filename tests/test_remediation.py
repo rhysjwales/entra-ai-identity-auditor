@@ -17,7 +17,7 @@ from entra_ai_audit.remediation.generator import (
 runner = CliRunner()
 
 
-def test_remediate_generates_valid_scripts_for_all_18_golden_demo_findings(
+def test_remediate_generates_valid_scripts_for_all_33_golden_demo_findings(
     tmp_path: Path,
 ) -> None:
     demo_out = tmp_path / "demo-out"
@@ -26,7 +26,7 @@ def test_remediate_generates_valid_scripts_for_all_18_golden_demo_findings(
 
     findings_file = demo_out / "findings.json"
     findings_data = json.loads(findings_file.read_text(encoding="utf-8"))
-    assert len(findings_data["findings"]) == 18
+    assert len(findings_data["findings"]) == 33
     expected_tenant_id = findings_data["tenant_id"]
 
     rem_out = tmp_path / "remediation"
@@ -37,7 +37,7 @@ def test_remediate_generates_valid_scripts_for_all_18_golden_demo_findings(
     assert rem_res.exit_code == 0, rem_res.output
 
     ps_scripts = sorted(rem_out.glob("*.ps1"))
-    assert len(ps_scripts) == 18
+    assert len(ps_scripts) == 33
 
     manifest_path = rem_out / "remediation-index.md"
     assert manifest_path.is_file()

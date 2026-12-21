@@ -5,6 +5,8 @@
 - **Baseline As-Of (UTC)**: `{{ diff.baseline_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.baseline_source_mode }}`)
 - **Current As-Of (UTC)**: `{{ diff.current_as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}` (`{{ diff.current_source_mode }}`)
 - **Auditor Version**: `v{{ diff.tool_version }}`
+{% if diff.compared_packs %}- **Compared Packs**: `{{ diff.compared_packs | join(", ") }}`
+{% endif %}
 
 ## Executive Score Delta
 
@@ -12,6 +14,16 @@
 - **Baseline Findings**: {{ diff.baseline_total_findings }} -> **Current Findings**: {{ diff.current_total_findings }}
 - **Remediated**: {{ diff.remediated_count }} | **Newly Introduced**: {{ diff.new_count }} | **Persistent**: {{ diff.persistent_count }}
 
+{% if diff.pack_deltas %}
+### Per-Pack Hygiene Delta
+
+| Hygiene Pack | Weight | Baseline Score | Current Score | Findings | Delta |
+| --- | ---: | --- | --- | ---: | ---: |
+{% for pd in diff.pack_deltas %}
+| {{ pd.pack_name }} (`{{ pd.pack_id }}`) | {{ (pd.weight * 100) | round(0) | int }}% | {{ pd.baseline_score }} (Grade {{ pd.baseline_grade }}) | {{ pd.current_score }} (Grade {{ pd.current_grade }}) | {{ pd.baseline_finding_count }} -> {{ pd.current_finding_count }} | {{ "+" if pd.score_delta > 0 else "" }}{{ pd.score_delta }} pts |
+{% endfor %}
+
+{% endif %}
 ### Severity Delta Breakdown
 
 | Severity | Baseline | Current | Remediated | New | Persistent |

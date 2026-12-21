@@ -33,6 +33,14 @@ def test_demo_tenant_matches_golden_expected_findings_manifest(
         c.category.value: c.capped_score for c in report.risk_summary.category_scores
     }
     assert actual_cat_scores == expected["category_scores"]
+    assert report.risk_summary.v1_nhi_score == expected["expected_v1_nhi_score"]
+    actual_pack_scores = {ps.pack_id: ps.score for ps in report.risk_summary.pack_scores}
+    assert actual_pack_scores == expected["pack_scores"]
+
+    # NHI-only mode preserves exact v1 score (98) and 18 NHI findings
+    nhi_report = run_audit(demo_snapshot, packs="nhi")
+    assert nhi_report.risk_summary.risk_score == expected["expected_v1_nhi_score"]
+    assert nhi_report.risk_summary.total_findings == 18
 
     actual_pairs = sorted([f.rule_id, f.subject_id] for f in report.findings)
     expected_pairs = sorted(expected["expected_rule_subject_pairs"])
@@ -56,9 +64,10 @@ def test_cli_demo_succeeds_fast_and_writes_all_reports(tmp_path: Path) -> None:
     assert (out_dir / "findings.json").is_file()
 
     findings_payload = json.loads((out_dir / "findings.json").read_text(encoding="utf-8"))
-    assert findings_payload["risk_summary"]["risk_score"] == 98
+    assert findings_payload["risk_summary"]["risk_score"] == 97
+    assert findings_payload["risk_summary"]["v1_nhi_score"] == 98
     assert findings_payload["risk_summary"]["grade"] == "F"
-    assert len(findings_payload["findings"]) == 18
+    assert len(findings_payload["findings"]) == 33
 
 
 def test_cli_demo_fail_on_breach_exits_2(tmp_path: Path) -> None:

@@ -687,8 +687,8 @@ def test_licence_aware_not_evaluated_checks_for_p2_and_permissions(
     )
     rep_no_p2 = run_audit(snap_no_p2)
     by_rule = {c.rule_id: c for c in rep_no_p2.check_evaluations}
-    assert by_rule["PIM-003"].status == CheckStatus.NOT_EVALUATED
-    assert by_rule["PIM-003"].reason == NotEvaluatedReason.LICENCE_REQUIRED
+    assert by_rule["PIM-002"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule["PIM-002"].reason == NotEvaluatedReason.LICENCE_REQUIRED
     assert by_rule["CA-003"].status == CheckStatus.NOT_EVALUATED
     assert by_rule["CA-003"].reason == NotEvaluatedReason.LICENCE_REQUIRED
     # Evaluated clean NHI rules are PASSED, not confused with NOT_EVALUATED
@@ -707,7 +707,7 @@ def test_licence_aware_not_evaluated_checks_for_p2_and_permissions(
     )
     rep_perm = run_audit(snap_perm)
     by_rule_perm = {c.rule_id: c for c in rep_perm.check_evaluations}
-    assert by_rule_perm["PIM-003"].status == CheckStatus.NOT_EVALUATED
-    assert by_rule_perm["PIM-003"].reason == NotEvaluatedReason.PERMISSION_MISSING
+    assert by_rule_perm["PIM-002"].status == CheckStatus.NOT_EVALUATED
+    assert by_rule_perm["PIM-002"].reason == NotEvaluatedReason.PERMISSION_MISSING
     assert by_rule_perm["CA-003"].status == CheckStatus.NOT_EVALUATED
     assert by_rule_perm["CA-003"].reason == NotEvaluatedReason.PACK_DISABLED

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "60000000-0000-4000-8000-000000000001",
+    "display_name": "CA-Block-Legacy-Auth-Pilot",
+    "state": "enabledForReportingButNotEnforced",
+    "include_users": [
+      "All"
+    ],
+    "exclude_users": [
+      "10000000-0000-4000-8000-000000000006"
+    ],
+    "include_applications": [
+      "All"
+    ],
+    "client_app_types": [
+      "exchangeActiveSync",
+      "other"
+    ],
+    "grant_controls": [
+      "block"
+    ]
+  },
+  {
+    "id": "60000000-0000-4000-8000-000000000002",
+    "display_name": "CA-Baseline-MFA-All-Users",
+    "state": "enabled",
+    "include_users": [
+      "All"
+    ],
+    "exclude_users": [
+      "10000000-0000-4000-8000-000000000006",
+      "GuestsOrExternalUsers"
+    ],
+    "exclude_groups": [
+      "50000000-0000-4000-8000-000000000001"
+    ],
+    "include_applications": [
+      "All"
+    ],
+    "client_app_types": [
+      "all"
+    ],
+    "grant_controls": [
+      "mfa"
+    ]
+  }
+]

@@ -119,6 +119,30 @@ def test_demo_svg_graph_has_zero_overlaps_full_names_and_matching_legend(
     # Delegation-bridge Service Principal ("Parent Automation Hub SP") must be blue (#1d4ed8)
     assert node_fills_by_id["20000000-0000-4000-8000-000000000002"] == "#1d4ed8"
 
+    # Nested group escalation chain must read strictly left to right
+    node_x_by_text: list[tuple[str, float]] = []
+    for group in root.iter("g"):
+        if group.attrib.get("class") == "graph-node-group":
+            rect = group.find("rect")
+            assert rect is not None
+            joined = " ".join(t.text or "" for t in group.findall("text"))
+            node_x_by_text.append((joined, float(rect.attrib["x"])))
+
+    chain_labels = (
+        "External Freight Contractor",
+        "SG-Hybrid-IT-Support",
+        "SG-Role-AppAdmins",
+        "Application Administrator",
+    )
+    chain_xs: list[float] = []
+    for label in chain_labels:
+        matches = [x for txt, x in node_x_by_text if label in txt]
+        assert matches, f"Expected nested group chain node '{label}' in SVG graph"
+        chain_xs.append(matches[0])
+    assert chain_xs == sorted(chain_xs) and len(set(chain_xs)) == len(chain_xs), (
+        f"Nested group chain must read strictly left to right, got x positions: {chain_xs}"
+    )
+
     # Legend swatches must match actual rendered node fill colours 1-to-1
     legend_fills = {
         rect.attrib["fill"]

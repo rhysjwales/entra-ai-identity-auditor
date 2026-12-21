@@ -1,0 +1,48 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Nested group chain : {{ finding.attack_path | join(' -> ') | ps_comment }}
+    Reached privileges : {{ reached_privileges | join(', ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [string]$ChildGroupId = '{{ (nested_group_ids[0] if nested_group_ids else '') | ps_escape }}',
+    [string]$ParentGroupId = '{{ (nested_group_ids[1] if nested_group_ids | length > 1 else '') | ps_escape }}',
+{% endblock %}
+{% block body %}
+$NestedGroupIds = @(
+{% for gid in nested_group_ids %}
+    '{{ gid | ps_escape }}'
+{% endfor %}
+)
+
+Write-Host 'Step 1: Inspect nested security groups in the privilege inheritance chain.'
+foreach ($gid in $NestedGroupIds) {
+    $grp = Get-MgGroup -GroupId $gid -Property Id, DisplayName, OnPremisesSyncEnabled, OnPremisesSamAccountName, IsAssignableToRole -ErrorAction SilentlyContinue
+    if (-not $grp) {
+        Write-Warning "Group '$gid' was not found in Entra ID."
+        continue
+    }
+    Write-Host ("  Group: '{0}' ({1}) | OnPremSynced={2} | RoleAssignable={3}" -f $grp.DisplayName, $grp.Id, $grp.OnPremisesSyncEnabled, $grp.IsAssignableToRole)
+}
+
+if (-not $ChildGroupId -or -not $ParentGroupId) {
+    Write-Warning 'Provide -ChildGroupId and -ParentGroupId to break a specific nested group link.'
+    return
+}
+
+$parentGroup = Get-MgGroup -GroupId $ParentGroupId -Property Id, DisplayName, OnPremisesSyncEnabled, OnPremisesSamAccountName
+if ($parentGroup.OnPremisesSyncEnabled -eq $true) {
+    $sam = if ($parentGroup.OnPremisesSamAccountName) { $parentGroup.OnPremisesSamAccountName } else { $parentGroup.DisplayName }
+    Write-Warning "REFUSING GRAPH MUTATION: Parent group '$($parentGroup.DisplayName)' ($ParentGroupId) is synchronised from on-premises Active Directory (OnPremisesSyncEnabled = true)."
+    Write-Host 'On-premises Active Directory remediation guidance:'
+    Write-Host "  1. On a domain-joined management workstation with RSAT ActiveDirectory, run:"
+    Write-Host "     Remove-ADGroupMember -Identity '$sam' -Members '<ChildGroupSamAccountName>' -WhatIf"
+    Write-Host '  2. Wait for Entra Connect / Cloud Sync delta synchronisation and re-run entra-ai-audit scan.'
+    Write-Host '  3. Migrate cloud privileged role assignments to a cloud-native, PIM-governed role-assignable group.'
+    return
+}
+
+if ($PSCmdlet.ShouldProcess("Parent group '$($parentGroup.DisplayName)' ($ParentGroupId)", "Remove nested member group '$ChildGroupId' to eliminate multi-hop privilege inheritance")) {
+    Remove-MgGroupMemberByRef -GroupId $ParentGroupId -DirectoryObjectId $ChildGroupId
+    Write-Host "Removed nested group '$ChildGroupId' from cloud-native parent group '$ParentGroupId'."
+}
+{% endblock %}

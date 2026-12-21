@@ -1,4 +1,4 @@
-"""Verified governance and security framework control mappings for NHI-001 to NHI-012.
+"""Verified governance and security framework control mappings for all modular hygiene packs.
 
 All mapping data lives in this single module. Thin re-exports are provided in
 ``entra_ai_audit.mapping.frameworks`` for convenience.
@@ -175,6 +175,74 @@ RULE_CONTROL_MAPPINGS: dict[str, tuple[ControlMapping, ...]] = {
     "NHI-012": (
         _owasp("ASI08"),
         _nist("Authentication & Credential Hygiene"),
+        _ce("Secure configuration"),
+    ),
+    # Pack 1: AD & Entra Groups (GRP-001 to GRP-004)
+    "GRP-001": (
+        _owasp("ASI03"),
+        _owasp("ASI08"),
+        _nist("Scoped Authorization & Delegation"),
+        _ce("User access control"),
+    ),
+    "GRP-002": (
+        _owasp("ASI03"),
+        _owasp("ASI04"),
+        _nist("Scoped Authorization & Delegation"),
+        _ce("User access control"),
+        _ce("Secure configuration"),
+    ),
+    "GRP-003": (
+        _owasp("ASI03"),
+        _owasp("ASI10"),
+        _nist("Auditability & Human Oversight"),
+        _ce("User access control"),
+    ),
+    "GRP-004": (
+        _owasp("ASI03"),
+        _owasp("ASI08"),
+        _nist("Scoped Authorization & Delegation"),
+        _ce("Secure configuration"),
+        _ce("User access control"),
+    ),
+    # Pack 2: Privileged Identity Management (PIM-001 to PIM-003)
+    "PIM-001": (
+        _owasp("ASI03"),
+        _nist("Scoped Authorization & Delegation"),
+        _nist("Auditability & Human Oversight"),
+        _ce("User access control"),
+    ),
+    "PIM-002": (
+        _owasp("ASI03"),
+        _nist("Authentication & Credential Hygiene"),
+        _nist("Auditability & Human Oversight"),
+        _ce("User access control"),
+        _ce("Secure configuration"),
+    ),
+    "PIM-003": (
+        _owasp("ASI03"),
+        _owasp("ASI08"),
+        _nist("Auditability & Human Oversight"),
+        _ce("User access control"),
+        _ce("Secure configuration"),
+    ),
+    # Pack 3: Conditional Access & Auth Hygiene (CA-001 to CA-003)
+    "CA-001": (
+        _owasp("ASI03"),
+        _nist("Authentication & Credential Hygiene"),
+        _ce("User access control"),
+        _ce("Secure configuration"),
+    ),
+    "CA-002": (
+        _owasp("ASI03"),
+        _nist("Authentication & Credential Hygiene"),
+        _ce("User access control"),
+    ),
+    "CA-003": (
+        _owasp("ASI03"),
+        _owasp("ASI02"),
+        _nist("Scoped Authorization & Delegation"),
+        _nist("Authentication & Credential Hygiene"),
+        _ce("User access control"),
         _ce("Secure configuration"),
     ),
 }

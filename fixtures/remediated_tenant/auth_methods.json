@@ -1,0 +1,54 @@
+[
+  {
+    "user_id": "10000000-0000-4000-8000-000000000001",
+    "user_principal_name": "admin.ops@severnvalleylogistics.example",
+    "display_name": "Operations Global Admin",
+    "methods_registered": [
+      "fido2",
+      "microsoftAuthenticatorPush"
+    ],
+    "is_privileged": true,
+    "default_method": "fido2"
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000002",
+    "user_principal_name": "admin.security@severnvalleylogistics.example",
+    "display_name": "Security Administrator",
+    "methods_registered": [
+      "fido2"
+    ],
+    "is_privileged": true,
+    "default_method": "fido2"
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000006",
+    "user_principal_name": "breakglass.01@severnvalleylogistics.example",
+    "display_name": "Emergency Break-Glass 01",
+    "methods_registered": [
+      "fido2"
+    ],
+    "is_privileged": true,
+    "default_method": "fido2"
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000007",
+    "user_principal_name": "admin.cloud@severnvalleylogistics.example",
+    "display_name": "Cloud Platform Admin",
+    "methods_registered": [
+      "passkey",
+      "microsoftAuthenticatorPush"
+    ],
+    "is_privileged": true,
+    "default_method": "passkey"
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000009",
+    "user_principal_name": "admin.apps@severnvalleylogistics.example",
+    "display_name": "Application Platform Admin",
+    "methods_registered": [
+      "fido2"
+    ],
+    "is_privileged": true,
+    "default_method": "fido2"
+  }
+]

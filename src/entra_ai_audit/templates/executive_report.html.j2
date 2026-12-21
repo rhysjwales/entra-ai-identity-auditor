@@ -61,6 +61,7 @@
     .container {
       max-width: 1180px;
       margin: 0 auto;
+      min-width: 0;
     }
 
     .banner {
@@ -70,6 +71,9 @@
       border-radius: 12px;
       padding: 22px 24px;
       margin-bottom: 20px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .banner h1 {
@@ -95,6 +99,9 @@
 
     .meta-item {
       flex: 0 1 auto;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     .meta-item strong {
@@ -111,7 +118,7 @@
 
     .summary-strip {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
       gap: 16px;
       margin-bottom: 20px;
     }
@@ -122,6 +129,8 @@
       border-radius: 12px;
       padding: 18px 20px;
       break-inside: avoid;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .card h2, .section-card h2 {
@@ -137,6 +146,9 @@
       border-radius: 12px;
       padding: 20px 22px;
       margin-bottom: 20px;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .gauge-wrap {
@@ -144,6 +156,11 @@
       flex-direction: column;
       align-items: center;
       text-align: center;
+    }
+
+    .gauge-wrap svg {
+      max-width: 100%;
+      height: auto;
     }
 
     .action-window {
@@ -227,8 +244,15 @@
 
     .svg-container {
       width: 100%;
+      max-width: 100%;
       overflow-x: auto;
       padding: 6px 0;
+    }
+
+    .svg-container svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
     }
 
     /* CSS-only severity filters (zero JavaScript) */
@@ -283,6 +307,9 @@
       margin-bottom: 12px;
       background: var(--surface-alt);
       break-inside: avoid;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: break-word;
     }
 
     .finding-card[data-severity="CRITICAL"] { border-left-color: var(--sev-critical); }
@@ -356,6 +383,7 @@
       border-radius: 6px;
       padding: 7px 10px;
       margin-bottom: 10px;
+      max-width: 100%;
       overflow-x: auto;
     }
 
@@ -364,6 +392,8 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 8px 12px;
+      min-width: 0;
+      max-width: 100%;
     }
 
     summary {
@@ -376,6 +406,8 @@
     .details-body {
       margin-top: 10px;
       font-size: 0.84rem;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .tag-list {
@@ -391,6 +423,8 @@
       border-radius: 6px;
       background: var(--surface-alt);
       border: 1px solid var(--border);
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     pre {
@@ -400,7 +434,15 @@
       background: var(--code-bg);
       color: var(--code-text);
       font-size: 0.78rem;
+      max-width: 100%;
       overflow-x: auto;
+    }
+
+    .table-scroll {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     table {
@@ -442,6 +484,21 @@
       margin-top: 24px;
     }
 
+    @media (max-width: 640px) {
+      body {
+        padding: 14px 10px 36px;
+      }
+      .banner, .section-card, .card {
+        padding: 16px 14px;
+      }
+      .nowrap,
+      .finding-meta code,
+      .finding-meta .meta-token {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
+
     @media print {
       body {
         background: #ffffff;
@@ -451,6 +508,7 @@
       .filter-bar, .sev-radio { display: none !important; }
       .finding-card { display: block !important; background: #ffffff; border-color: #94a3b8; }
       .card, .section-card, .banner { background: #ffffff; border-color: #94a3b8; box-shadow: none; }
+      .table-scroll { overflow-x: visible; }
       pre { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
     }
   </style>
@@ -467,6 +525,9 @@
         <div class="meta-item"><strong>Evaluated As-Of (UTC)</strong><span class="nowrap">{{ report.as_of_date.strftime("%Y-%m-%dT%H:%M:%SZ") }}</span></div>
         <div class="meta-item"><strong>Source Mode</strong><span class="nowrap">{{ report.source_mode }}</span></div>
         <div class="meta-item"><strong>Auditor Version</strong><span class="nowrap">v{{ report.tool_version }}</span></div>
+        {% if report.risk_summary.evaluated_packs %}
+        <div class="meta-item"><strong>Evaluated Packs</strong><span>{{ report.risk_summary.evaluated_packs | join(", ") }} ({{ report.risk_summary.rule_coverage_pct }}% rule coverage)</span></div>
+        {% endif %}
       </div>
     </header>
 
@@ -524,9 +585,58 @@
           <li><span>AI Agent Blueprints</span><strong>{{ report.inventory.agent_blueprints }}</strong></li>
           <li><span>OAuth2 Permission Grants</span><strong>{{ report.inventory.oauth2_permission_grants }}</strong></li>
           <li><span>App Role Assignments</span><strong>{{ report.inventory.app_role_assignments }}</strong></li>
+          {% if report.inventory.groups %}
+          <li><span>Security Groups</span><strong>{{ report.inventory.groups }}</strong></li>
+          {% endif %}
+          {% if report.inventory.role_assignments %}
+          <li><span>Directory Role Assignments</span><strong>{{ report.inventory.role_assignments }}</strong></li>
+          {% endif %}
+          {% if report.inventory.conditional_access_policies %}
+          <li><span>Conditional Access Policies</span><strong>{{ report.inventory.conditional_access_policies }}</strong></li>
+          {% endif %}
+          {% if report.inventory.auth_methods %}
+          <li><span>User Auth Method Profiles</span><strong>{{ report.inventory.auth_methods }}</strong></li>
+          {% endif %}
         </ul>
       </div>
     </section>
+
+    {% if report.risk_summary.pack_scores %}
+    <section class="section-card" aria-label="Modular Hygiene Pack Scorecards">
+      <h2>Modular Hygiene Pack Scorecards ({{ report.risk_summary.rules_evaluated }}/{{ report.risk_summary.rules_total }} Rules Evaluated, {{ report.risk_summary.rule_coverage_pct }}% Coverage)</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Pack</th>
+              <th>Score</th>
+              <th>Grade</th>
+              <th>Weight</th>
+              <th>Findings (C / H / M / L)</th>
+              <th>Rule Coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ps in report.risk_summary.pack_scores %}
+            <tr>
+              <td><strong>{{ ps.pack_name }}</strong> (<code>{{ ps.pack_id }}</code>)</td>
+              <td><strong>{{ ps.score }} / 100</strong></td>
+              <td><span class="rule-code">Grade {{ ps.grade }}</span></td>
+              <td>{{ (ps.weight * 100) | round(0) | int }}%</td>
+              <td>{{ ps.finding_count }} ({{ ps.severity_counts["CRITICAL"] }}C / {{ ps.severity_counts["HIGH"] }}H / {{ ps.severity_counts["MEDIUM"] }}M / {{ ps.severity_counts["LOW"] }}L)</td>
+              <td>{{ ps.rules_evaluated }}/{{ ps.total_rules }} ({{ ps.coverage_pct }}%){% if ps.rules_not_evaluated %} | {{ ps.rules_not_evaluated }} not evaluated{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if report.risk_summary.v1_nhi_score is not none %}
+      <div class="note-box">
+        <strong>Scoring Model:</strong> Overall Tenant Risk Score ({{ report.risk_summary.risk_score }}/100) is the normalised weighted average across evaluated hygiene packs, preventing score inflation as additional packs are enabled. Compatible v1 NHI score: <strong>{{ report.risk_summary.v1_nhi_score }}/100</strong>.
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
 
     <section class="section-card" aria-label="Attack-Path and Blast-Radius Graph">
       <h2>Attack-Path &amp; Blast-Radius Graph</h2>
@@ -595,58 +705,62 @@
     <section class="section-card" aria-label="Checks Not Evaluated">
       <h2>Checks Not Evaluated ({{ report.not_evaluated_checks | length }})</h2>
       <p>The following checks were not evaluated due to licensing, telemetry availability, missing read-only permissions, or disabled packs. They are reported explicitly rather than treated as passing checks.</p>
-      <table>
-        <thead>
-          <tr>
-            <th>Rule</th>
-            <th>Status</th>
-            <th>Reason</th>
-            <th>Detail</th>
-            <th>Affected Subjects</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for check in report.not_evaluated_checks %}
-          <tr>
-            <td><strong>{{ check.rule_id }}</strong><br>{{ check.title }}</td>
-            <td><span class="badge badge-NOT_EVALUATED">NOT_EVALUATED</span></td>
-            <td><code>{{ check.reason.value if check.reason else "unknown" }}</code></td>
-            <td>{{ check.detail }}</td>
-            <td>{% if check.affected_subject_ids %}{{ check.affected_subject_ids | length }} subject(s){% else %}Tenant-wide{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Rule</th>
+              <th>Status</th>
+              <th>Reason</th>
+              <th>Detail</th>
+              <th>Affected Subjects</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for check in report.not_evaluated_checks %}
+            <tr>
+              <td><strong>{{ check.rule_id }}</strong><br>{{ check.title }}</td>
+              <td><span class="badge badge-NOT_EVALUATED">NOT_EVALUATED</span></td>
+              <td><code>{{ check.reason.value if check.reason else "unknown" }}</code></td>
+              <td>{{ check.detail }}</td>
+              <td>{% if check.affected_subject_ids %}{{ check.affected_subject_ids | length }} subject(s){% else %}Tenant-wide{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </section>
     {% endif %}
 
     <section class="section-card" aria-label="Governance and Compliance Mapping Matrix">
       <h2>Governance &amp; Compliance Mapping Matrix</h2>
       {% if compliance_rows %}
-      <table>
-        <thead>
-          <tr>
-            <th>Rule</th>
-            <th>Severity</th>
-            <th>Count</th>
-            <th>OWASP Top 10 for Agentic Applications for 2026</th>
-            <th>NIST NCCoE AI Agent Identity (Concept Paper Feb 2026)</th>
-            <th>UK Cyber Essentials (v3.3 / Danzell)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in compliance_rows %}
-          <tr>
-            <td><strong>{{ row.rule_id }}</strong><br>{{ row.title }}</td>
-            <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
-            <td>{{ row.count }}</td>
-            <td>{{ row.owasp }}</td>
-            <td>{{ row.nist }}</td>
-            <td>{{ row.cyber_essentials }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Rule</th>
+              <th>Severity</th>
+              <th>Count</th>
+              <th>OWASP Top 10 for Agentic Applications for 2026</th>
+              <th>NIST NCCoE AI Agent Identity (Concept Paper Feb 2026)</th>
+              <th>UK Cyber Essentials (v3.3 / Danzell)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in compliance_rows %}
+            <tr>
+              <td><strong>{{ row.rule_id }}</strong><br>{{ row.title }}</td>
+              <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
+              <td>{{ row.count }}</td>
+              <td>{{ row.owasp }}</td>
+              <td>{{ row.nist }}</td>
+              <td>{{ row.cyber_essentials }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% elif report.not_evaluated_checks %}
       <p>No evaluated rules triggered; review Checks Not Evaluated above for rules that could not be assessed.</p>
       {% else %}
@@ -661,28 +775,30 @@
     <section class="section-card" aria-label="Remediation Priority Roadmap">
       <h2>Remediation Priority Roadmap</h2>
       {% if compliance_rows %}
-      <table>
-        <thead>
-          <tr>
-            <th>Priority</th>
-            <th>Rule</th>
-            <th>Remediation Ref</th>
-            <th>Affected Count</th>
-            <th>Recommended Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in compliance_rows %}
-          <tr>
-            <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
-            <td><code>{{ row.rule_id }}</code></td>
-            <td><code>{{ row.remediation_id }}</code></td>
-            <td>{{ row.count }}</td>
-            <td>{{ row.title }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>Rule</th>
+              <th>Remediation Ref</th>
+              <th>Affected Count</th>
+              <th>Recommended Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in compliance_rows %}
+            <tr>
+              <td><span class="badge badge-{{ row.severity }}">{{ row.severity }}</span></td>
+              <td><code>{{ row.rule_id }}</code></td>
+              <td><code>{{ row.remediation_id }}</code></td>
+              <td>{{ row.count }}</td>
+              <td>{{ row.title }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
       {% else %}
       <p>No remediation actions required.</p>
       {% endif %}

@@ -1,0 +1,32 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    On-premises synced : {{ evidence.get('on_premises_sync_enabled', True) | ps_comment }}
+    On-prem SAM name   : {{ evidence.get('on_premises_sam_account_name', finding.subject_name) | ps_comment }}
+    Reached privileges : {{ reached_privileges | join(', ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [string]$ReplacementCloudGroupName = 'SG-Cloud-Privileged-Replacement',
+{% endblock %}
+{% block body %}
+$SamAccountName = '{{ evidence.get("on_premises_sam_account_name", finding.subject_name) | ps_escape }}'
+
+Write-Host "Step 1: Verify hybrid synchronisation state for group '$SubjectName' ($SubjectId)."
+$group = Get-MgGroup -GroupId $SubjectId -Property Id, DisplayName, OnPremisesSyncEnabled, OnPremisesSamAccountName, SecurityEnabled
+
+if ($group.OnPremisesSyncEnabled -eq $true) {
+    Write-Warning "REFUSING GRAPH MUTATION: Group '$($group.DisplayName)' ($SubjectId) is mastered in on-premises Active Directory (OnPremisesSyncEnabled = true)."
+    Write-Warning 'Microsoft Graph cannot safely modify membership or attributes of AD-synced groups, and any cloud-side entitlements assigned to synced groups create an on-premises AD to Entra ID Tier-0 escalation bridge.'
+    Write-Host ''
+    Write-Host 'Required Hybrid Remediation Steps (On-Premises AD + Cloud Migration):'
+    Write-Host '  1. Create a cloud-native, role-assignable security group in Entra ID (OnPremisesSyncEnabled = false) and onboard it to PIM for Groups.'
+    Write-Host "     Example (manual review): New-MgGroup -DisplayName '$ReplacementCloudGroupName' -MailEnabled:`$false -SecurityEnabled:`$true -IsAssignableToRole:`$true -MailNickname 'sg-cloud-priv'"
+    Write-Host '  2. Migrate cloud directory roles, sensitive enterprise app assignments, and CA exclusions from the synced group to the new cloud-native group.'
+    Write-Host '  3. On a domain-joined Active Directory management host (RSAT ActiveDirectory), audit and trim membership:'
+    Write-Host "     Get-ADGroupMember -Identity '$SamAccountName' -Recursive | Select-Object Name, SamAccountName, ObjectClass"
+    Write-Host "     Remove-ADGroupMember -Identity '$SamAccountName' -Members '<SamAccountName>' -WhatIf"
+    Write-Host '  4. Remove the synced group from any parent cloud-native privileged groups after cutover is verified.'
+    return
+}
+
+Write-Host "Group '$($group.DisplayName)' ($SubjectId) is no longer reported as OnPremisesSyncEnabled. Re-run entra-ai-audit scan to confirm posture."
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Target role        : {{ evidence.get('role_name', finding.subject_name) | ps_comment }}
+    Weaknesses         : {{ weaknesses | join('; ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$ApproverUserIds,
+    [ValidateRange(1, 8)]
+    [int]$MaxActivationHours = 4,
+{% endblock %}
+{% block body %}
+$TargetRoleName = '{{ evidence.get("role_name", finding.subject_name) | ps_escape }}'
+$GlobalAdminRoleDefId = '62e90394-69f5-4237-9190-012177145e10'
+
+Write-Host "Step 1: Verify Global Administrator redundancy (minimum 2 Global Administrators required)."
+$activeGas = @(Get-MgRoleManagementDirectoryRoleAssignment -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All)
+$eligibleGas = @(Get-MgRoleManagementDirectoryRoleEligibilityScheduleInstance -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All -ErrorAction SilentlyContinue)
+$distinctGaPrincipals = @(($activeGas.PrincipalId + $eligibleGas.PrincipalId) | Where-Object { $_ } | Sort-Object -Unique)
+if ($distinctGaPrincipals.Count -lt 2) {
+    throw "Lockout guardrail: fewer than 2 Global Administrators exist ($($distinctGaPrincipals.Count)). Ensure at least 2 Global Administrators exist before hardening PIM activation rules."
+}
+
+$roleDef = Get-MgRoleManagementDirectoryRoleDefinition -Filter "displayName eq '$TargetRoleName'" | Select-Object -First 1
+if (-not $roleDef) {
+    throw "Could not resolve role definition for '$TargetRoleName'."
+}
+
+$assignment = Get-MgPolicyRoleManagementPolicyAssignment -Filter "scopeId eq '/' and scopeType eq 'Directory' and roleDefinitionId eq '$($roleDef.Id)'" | Select-Object -First 1
+if (-not $assignment) {
+    throw "No PIM role management policy assignment found for '$TargetRoleName'."
+}
+
+$policyId = $assignment.PolicyId
+Write-Host "Resolved PIM RoleManagementPolicy '$policyId' for role '$TargetRoleName'."
+
+$expirationRuleBody = @{
+    '@odata.type'        = '#microsoft.graph.unifiedRoleManagementPolicyExpirationRule'
+    id                   = 'Expiration_EndUser_Assignment'
+    isExpirationRequired = $true
+    maximumDuration      = "PT${MaxActivationHours}H"
+    target               = @{
+        caller              = 'EndUser'
+        operations          = @('All')
+        level               = 'Assignment'
+        inheritableSettings = @()
+        enforcedSettings    = @()
+    }
+}
+
+$enablementRuleBody = @{
+    '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyEnablementRule'
+    id            = 'Enablement_EndUser_Assignment'
+    enabledRules  = @('MultiFactorAuthentication', 'Justification', 'Ticketing')
+    target        = @{
+        caller              = 'EndUser'
+        operations          = @('All')
+        level               = 'Assignment'
+        inheritableSettings = @()
+        enforcedSettings    = @()
+    }
+}
+
+$approvers = @($ApproverUserIds | ForEach-Object {
+    @{
+        '@odata.type' = '#microsoft.graph.singleUser'
+        userId        = $_
+    }
+})
+
+$approvalRuleBody = @{
+    '@odata.type' = '#microsoft.graph.unifiedRoleManagementPolicyApprovalRule'
+    id            = 'Approval_EndUser_Assignment'
+    setting       = @{
+        isApprovalRequired               = $true
+        isApprovalRequiredForExtension   = $false
+        isRequestorJustificationRequired = $true
+        approvalMode                     = 'SingleStage'
+        approvalStages                   = @(
+            @{
+                approvalStageTimeOutInDays      = 1
+                isApproverJustificationRequired = $true
+                isEscalationEnabled             = $false
+                primaryApprovers                = $approvers
+            }
+        )
+    }
+    target        = @{
+        caller              = 'EndUser'
+        operations          = @('All')
+        level               = 'Assignment'
+        inheritableSettings = @()
+        enforcedSettings    = @()
+    }
+}
+
+if ($PSCmdlet.ShouldProcess("PIM Policy '$policyId' ($TargetRoleName)", "Enforce max ${MaxActivationHours}h activation, MFA/Justification, and peer approval gate")) {
+    Update-MgPolicyRoleManagementPolicyRule -UnifiedRoleManagementPolicyId $policyId -UnifiedRoleManagementPolicyRuleId 'Expiration_EndUser_Assignment' -BodyParameter $expirationRuleBody | Out-Null
+    Update-MgPolicyRoleManagementPolicyRule -UnifiedRoleManagementPolicyId $policyId -UnifiedRoleManagementPolicyRuleId 'Enablement_EndUser_Assignment' -BodyParameter $enablementRuleBody | Out-Null
+    Update-MgPolicyRoleManagementPolicyRule -UnifiedRoleManagementPolicyId $policyId -UnifiedRoleManagementPolicyRuleId 'Approval_EndUser_Assignment' -BodyParameter $approvalRuleBody | Out-Null
+    Write-Host "Updated PIM activation policy rules for '$TargetRoleName'."
+}
+{% endblock %}

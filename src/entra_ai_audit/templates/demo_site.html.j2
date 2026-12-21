@@ -1360,9 +1360,9 @@
             <span class="metric-sub">{{ diff.remediated_count }} remediated, {{ diff.new_count | pluralise('regression') }}</span>
           </div>
           <div class="metric-pill metric-pill-accent">
-            <span class="metric-value">{{ rule_count }} NHI &amp; Agent {{ 'Rule' if rule_count == 1 else 'Rules' }}</span>
-            <span class="metric-label">NHI-001 to NHI-012</span>
-            <span class="metric-sub">Bounded BFS blast-radius traversal</span>
+            <span class="metric-value">{{ rule_count }} Modular Hygiene {{ 'Rule' if rule_count == 1 else 'Rules' }}</span>
+            <span class="metric-label">4 Packs: NHI, Groups, PIM &amp; CA</span>
+            <span class="metric-sub">Bounded BFS &amp; topological SVG graph</span>
           </div>
           <div class="metric-pill">
             <span class="metric-value">100% Offline CLI</span>
@@ -1730,13 +1730,14 @@ cd entra-ai-identity-auditor
 python3 -m venv .venv &amp;&amp; source .venv/bin/activate
 pip install .
 
-# Generate HTML, Markdown, JSON and CSV demo reports
-entra-ai-audit --demo \
+# Generate HTML, Markdown, JSON and CSV demo reports across all 4 packs
+entra-ai-audit scan --demo \
+  --packs all \
   --out ./demo-output \
   --format html,md,json,csv
 
-# Compare baseline vs remediated posture delta
-entra-ai-audit diff --demo --out ./diff-output</code></pre>
+# Compare baseline vs remediated posture delta across all 4 packs
+entra-ai-audit diff --demo --packs all --out ./diff-output</code></pre>
           </div>
 
           <div class="cmd-card">

@@ -4,5 +4,9 @@
   "primary_domain": "severnvalleylogistics.example",
   "as_of_date": "2026-06-15T00:00:00Z",
   "source_mode": "demo",
-  "schema_version": "1.0.0"
+  "schema_version": "2.0.0",
+  "sign_in_telemetry_available": true,
+  "entra_p2_enabled": true,
+  "workload_id_premium_enabled": true,
+  "security_defaults_enabled": false
 }

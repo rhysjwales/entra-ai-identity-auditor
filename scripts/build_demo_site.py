@@ -81,6 +81,7 @@ _DEMO_HUB_CSS = """
       border: 1px solid var(--border);
       border-radius: 10px;
       font-size: 0.84rem;
+      max-width: 100%;
     }
 
     .demo-hub-nav a {
@@ -98,6 +99,7 @@ _DEMO_HUB_CSS = """
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 14px;
+      min-width: 0;
     }
 
     .demo-hub-pill {
@@ -108,6 +110,8 @@ _DEMO_HUB_CSS = """
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 2px 10px;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     .demo-hub-footer-links {

@@ -1,7 +1,8 @@
-"""Deterministic threat detection rules NHI-001 through NHI-012."""
+"""Deterministic threat detection rules orchestrator across NHI, Groups, PIM, and CA packs."""
 
 import hashlib
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -10,6 +11,10 @@ from entra_ai_audit.engine.catalogue import (
     is_sensitive,
     is_tier0,
 )
+from entra_ai_audit.engine.packs import NHI_RULES, PACK_ORDER, parse_packs
+from entra_ai_audit.engine.rules_ca import evaluate_ca_pack
+from entra_ai_audit.engine.rules_groups import evaluate_groups_pack
+from entra_ai_audit.engine.rules_pim import evaluate_pim_pack
 from entra_ai_audit.engine.traversal import (
     find_delegation_chains,
     find_transitive_escalation_paths,
@@ -44,20 +49,7 @@ SEVERITY_RANK: dict[Severity, int] = {
     Severity.LOW: 3,
 }
 
-NHI_RULE_CATALOGUE: tuple[tuple[str, str], ...] = (
-    ("NHI-001", "Transitive / Inherited High-Privilege Escalation Chain"),
-    ("NHI-002", "Unverified Publisher with Tenant-Wide Sensitive OAuth Consent"),
-    ("NHI-003", "Direct Over-Privileged Application Permission on NHI"),
-    ("NHI-004", "Orphaned High-Privilege Non-Human Identity"),
-    ("NHI-005", "Autonomous AI Agent Without Human Sponsor or Owner"),
-    ("NHI-006", "Multi-Hop Agent Blueprint Delegation Sprawl"),
-    ("NHI-007", "Managed Identity with Excessive Entra / Graph Privileges"),
-    ("NHI-008", "Long-Lived Active Client Secret or Certificate"),
-    ("NHI-009", "Expired Credential Retained on Active NHI"),
-    ("NHI-010", "Stale / Inactive NHI with Active Credentials & Permissions"),
-    ("NHI-011", "Multi-Tenant Unverified Application with Sensitive Scopes"),
-    ("NHI-012", "Active Credential Expiring Within 30 Days"),
-)
+NHI_RULE_CATALOGUE: tuple[tuple[str, str], ...] = NHI_RULES
 
 _UNAVAILABLE_COLLECTION_STATES: frozenset[str] = frozenset(
     {
@@ -132,13 +124,13 @@ def _build_finding(
     )
 
 
-def evaluate_rules_with_status(
+def _evaluate_nhi_pack(
     snapshot: TenantSnapshot,
     adjacency: dict[str, list[PermissionEdge]],
     *,
     max_depth: int = 5,
-) -> tuple[tuple[AuditFinding, ...], tuple[CheckEvaluation, ...]]:
-    """Evaluate all deterministic rules and return findings plus per-rule check statuses."""
+) -> tuple[list[AuditFinding], list[CheckEvaluation]]:
+    """Evaluate all 12 deterministic NHI rules and return findings plus check statuses."""
     as_of = snapshot.metadata.as_of_date
     sp_activity_status = snapshot.metadata.collection_status.get("sp_sign_in_activities", "")
     sign_in_telemetry_available = (
@@ -836,124 +828,58 @@ def evaluate_rules_with_status(
                 )
             )
 
-    # Licence-aware and capability-gated Entra ID P2 checks (never fake a pass)
-    evaluations.extend(_build_licence_and_capability_evaluations(snapshot))
-
-    return ordered_findings, tuple(evaluations)
+    return list(ordered_findings), evaluations
 
 
-def _build_licence_and_capability_evaluations(
+def evaluate_rules_with_status(
     snapshot: TenantSnapshot,
-) -> list[CheckEvaluation]:
-    """Record NOT_EVALUATED status for Entra ID P2 / Workload ID CA checks when applicable."""
-    meta = snapshot.metadata
-    col = meta.collection_status
-    results: list[CheckEvaluation] = []
+    adjacency: dict[str, list[PermissionEdge]],
+    *,
+    max_depth: int = 5,
+    packs: Sequence[str] | str | None = None,
+) -> tuple[tuple[AuditFinding, ...], tuple[CheckEvaluation, ...]]:
+    """Evaluate all enabled modular hygiene packs and return findings plus check statuses."""
+    selected_packs = parse_packs(packs)
+    explicit_subset = packs is not None and set(selected_packs) != set(PACK_ORDER)
 
-    pim_status = col.get("pim_policies", "")
-    if meta.entra_p2_enabled is False or pim_status == "licence_required":
-        results.append(
-            CheckEvaluation(
-                rule_id="PIM-003",
-                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.LICENCE_REQUIRED,
-                detail=(
-                    "Requires Microsoft Entra ID P2 licence to evaluate PIM role activation "
-                    "and eligibility policies."
-                ),
-            )
-        )
-    elif pim_status in {"permission_missing", "forbidden_permission"}:
-        results.append(
-            CheckEvaluation(
-                rule_id="PIM-003",
-                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.PERMISSION_MISSING,
-                detail=(
-                    "Required read-only permission (RoleManagement.Read.Directory or "
-                    "RoleManagementPolicy.Read.Directory) was missing."
-                ),
-            )
-        )
-    elif pim_status in {"telemetry_unavailable", "unavailable"}:
-        results.append(
-            CheckEvaluation(
-                rule_id="PIM-003",
-                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.TELEMETRY_UNAVAILABLE,
-                detail="PIM policy endpoint was unavailable during snapshot collection.",
-            )
-        )
-    elif pim_status == "pack_disabled" or meta.entra_p2_enabled is True:
-        results.append(
-            CheckEvaluation(
-                rule_id="PIM-003",
-                title="Privileged Identity Management (PIM) Activation Policy Hygiene",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.PACK_DISABLED,
-                detail="PIM hygiene pack is not enabled in this audit run.",
-            )
-        )
+    all_findings: list[AuditFinding] = []
+    all_evaluations: list[CheckEvaluation] = []
 
-    ca_status = col.get("conditional_access_policies", "")
-    if (
-        meta.workload_id_premium_enabled is False
-        or meta.entra_p2_enabled is False
-        or ca_status == "licence_required"
-    ):
-        results.append(
-            CheckEvaluation(
-                rule_id="CA-003",
-                title="Workload Identity Conditional Access Coverage",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.LICENCE_REQUIRED,
-                detail=(
-                    "Requires Microsoft Entra Workload ID Premium or Entra ID P2 licence "
-                    "to evaluate Workload Identity Conditional Access policies."
-                ),
-            )
-        )
-    elif ca_status in {"permission_missing", "forbidden_permission"}:
-        results.append(
-            CheckEvaluation(
-                rule_id="CA-003",
-                title="Workload Identity Conditional Access Coverage",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.PERMISSION_MISSING,
-                detail="Required read-only permission (Policy.Read.All) was missing.",
-            )
-        )
-    elif ca_status in {"telemetry_unavailable", "unavailable"}:
-        results.append(
-            CheckEvaluation(
-                rule_id="CA-003",
-                title="Workload Identity Conditional Access Coverage",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.TELEMETRY_UNAVAILABLE,
-                detail=(
-                    "Conditional Access policy endpoint was unavailable during snapshot collection."
-                ),
-            )
-        )
-    elif (
-        ca_status == "pack_disabled"
-        or meta.workload_id_premium_enabled is True
-        or meta.entra_p2_enabled is True
-    ):
-        results.append(
-            CheckEvaluation(
-                rule_id="CA-003",
-                title="Workload Identity Conditional Access Coverage",
-                status=CheckStatus.NOT_EVALUATED,
-                reason=NotEvaluatedReason.PACK_DISABLED,
-                detail="Conditional Access hygiene pack is not enabled in this audit run.",
-            )
-        )
+    if "nhi" in selected_packs:
+        nhi_findings, nhi_evals = _evaluate_nhi_pack(snapshot, adjacency, max_depth=max_depth)
+        all_findings.extend(nhi_findings)
+        all_evaluations.extend(nhi_evals)
 
-    return results
+    if "groups" in selected_packs:
+        grp_findings, grp_evals = evaluate_groups_pack(
+            snapshot,
+            adjacency,
+            max_depth=max(max_depth, 6),
+            explicit_pack_request=explicit_subset,
+        )
+        all_findings.extend(grp_findings)
+        all_evaluations.extend(grp_evals)
+
+    if "pim" in selected_packs:
+        pim_findings, pim_evals = evaluate_pim_pack(
+            snapshot,
+            explicit_pack_request=explicit_subset,
+        )
+        all_findings.extend(pim_findings)
+        all_evaluations.extend(pim_evals)
+
+    if "ca" in selected_packs:
+        ca_findings, ca_evals = evaluate_ca_pack(
+            snapshot,
+            explicit_pack_request=explicit_subset,
+        )
+        all_findings.extend(ca_findings)
+        all_evaluations.extend(ca_evals)
+
+    all_findings.sort(
+        key=lambda f: (SEVERITY_RANK[f.severity], f.rule_id, f.subject_id, f.finding_id)
+    )
+    return tuple(all_findings), tuple(all_evaluations)
 
 
 def evaluate_all_rules(
@@ -961,11 +887,13 @@ def evaluate_all_rules(
     adjacency: dict[str, list[PermissionEdge]],
     *,
     max_depth: int = 5,
+    packs: Sequence[str] | str | None = None,
 ) -> tuple[AuditFinding, ...]:
-    """Evaluate all 12 deterministic NHI rules against a TenantSnapshot."""
+    """Evaluate all enabled rules against a TenantSnapshot."""
     findings, _evaluations = evaluate_rules_with_status(
         snapshot,
         adjacency,
         max_depth=max_depth,
+        packs=packs,
     )
     return findings

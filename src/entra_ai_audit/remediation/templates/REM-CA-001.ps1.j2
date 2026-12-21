@@ -1,0 +1,69 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Baseline CA gaps   : {{ ca_gaps | join('; ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$BreakGlassUserIds,
+{% endblock %}
+{% block body %}
+$LegacyAuthBlocked   = '{{ evidence.get("legacy_auth_blocked", False) | ps_escape }}'
+$BaselineMfaEnforced = '{{ evidence.get("baseline_mfa_enforced", False) | ps_escape }}'
+
+Write-Host "Step 1: Verify mandatory break-glass exclusions ($($BreakGlassUserIds.Count) account(s))."
+foreach ($bgId in $BreakGlassUserIds) {
+    $bgUser = Get-MgUser -UserId $bgId -Property Id, UserPrincipalName, AccountEnabled
+    if (-not $bgUser.AccountEnabled) {
+        throw "Break-glass exclusion '$bgId' is disabled. Supply active cloud-only break-glass account IDs."
+    }
+}
+
+if ($LegacyAuthBlocked -ne 'True') {
+    $blockLegacyPolicy = @{
+        DisplayName = 'CA-001-Block-Legacy-Authentication (Report-Only)'
+        State       = 'enabledForReportingButNotEnforced'
+        Conditions  = @{
+            ClientAppTypes = @('exchangeActiveSync', 'other')
+            Applications   = @{ IncludeApplications = @('All') }
+            Users          = @{
+                IncludeUsers = @('All')
+                ExcludeUsers = @($BreakGlassUserIds)
+            }
+        }
+        GrantControls = @{
+            Operator        = 'OR'
+            BuiltInControls = @('block')
+        }
+    }
+
+    if ($PSCmdlet.ShouldProcess('Microsoft Entra Conditional Access', 'Create Block Legacy Authentication policy in report-only mode with break-glass exclusions')) {
+        $createdLegacy = New-MgIdentityConditionalAccessPolicy -BodyParameter $blockLegacyPolicy
+        Write-Host "Created report-only policy '$($createdLegacy.DisplayName)' ($($createdLegacy.Id)). Monitor sign-in logs before switching to 'enabled'."
+    }
+}
+
+if ($BaselineMfaEnforced -ne 'True') {
+    $baselineMfaPolicy = @{
+        DisplayName = 'CA-001-Require-MFA-All-Users (Report-Only)'
+        State       = 'enabledForReportingButNotEnforced'
+        Conditions  = @{
+            ClientAppTypes = @('all')
+            Applications   = @{ IncludeApplications = @('All') }
+            Users          = @{
+                IncludeUsers = @('All')
+                ExcludeUsers = @($BreakGlassUserIds)
+            }
+        }
+        GrantControls = @{
+            Operator        = 'OR'
+            BuiltInControls = @('mfa')
+        }
+    }
+
+    if ($PSCmdlet.ShouldProcess('Microsoft Entra Conditional Access', 'Create Baseline MFA policy in report-only mode with break-glass exclusions')) {
+        $createdMfa = New-MgIdentityConditionalAccessPolicy -BodyParameter $baselineMfaPolicy
+        Write-Host "Created report-only policy '$($createdMfa.DisplayName)' ($($createdMfa.Id)). Validate impact in report-only mode before enforcing."
+    }
+}
+{% endblock %}

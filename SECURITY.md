@@ -17,7 +17,8 @@
 
 - `entra-ai-audit remediate` never mutates Microsoft Entra ID directly and defaults strictly to `--dry-run`.
 - Every generated PowerShell 7 script enforces `#Requires -Version 7.2`, `[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]`, `$WhatIfPreference = $true` unless `-Execute` is explicitly supplied, a mandatory `Get-MgContext` tenant ID guardrail matching the audited tenant, explicit minimum Graph write scopes, pre-flight impact summaries, and rollback notes.
-- All untrusted tenant strings interpolated into PowerShell single-quoted literals and comment blocks are escaped to prevent script or comment-block injection.
+- Pack-specific remediation guardrails: AD-synced group scripts refuse Microsoft Graph mutation and emit on-premises Active Directory guidance; Conditional Access scripts create policies strictly in report-only mode (`enabledForReportingButNotEnforced`) with mandatory break-glass exclusions; PIM scripts enforce retention of at least 2 Global Administrators.
+- All untrusted tenant strings interpolated into PowerShell single-quoted literals and comment blocks are escaped (including Unicode smart quotes and line breaks) to prevent script or comment-block injection.
 
 ### Stage 3: Read-Only Microsoft Graph Guarantees
 
@@ -29,8 +30,8 @@
 
 | Version | Supported |
 | --- | --- |
-| `1.3.x` | Yes |
-| `< 1.3.0` | No |
+| `2.0.x` | Yes |
+| `< 2.0.0` | No |
 
 ## Reporting a Vulnerability
 

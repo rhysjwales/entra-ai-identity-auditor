@@ -18,6 +18,7 @@ from entra_ai_audit.engine.diff import (
     compute_diff,
     load_audit_report,
 )
+from entra_ai_audit.engine.packs import parse_packs
 from entra_ai_audit.engine.rules import SEVERITY_RANK
 from entra_ai_audit.engine.runner import run_audit
 from entra_ai_audit.ingest.loader import (
@@ -208,6 +209,24 @@ def _render_diff_terminal_summary(
     )
     console.print(table)
 
+    if diff_report.pack_deltas:
+        pack_table = Table(title="Per-Pack Hygiene Delta")
+        pack_table.add_column("Pack", style="bold")
+        pack_table.add_column("Baseline", justify="right")
+        pack_table.add_column("Current", justify="right")
+        pack_table.add_column("Findings", justify="right")
+        pack_table.add_column("Delta", justify="right")
+        for pd in diff_report.pack_deltas:
+            sign = "+" if pd.score_delta > 0 else ""
+            pack_table.add_row(
+                rich_escape(f"{pd.pack_name} ({pd.pack_id})"),
+                f"{pd.baseline_score} ({pd.baseline_grade})",
+                f"{pd.current_score} ({pd.current_grade})",
+                f"{pd.baseline_finding_count} -> {pd.current_finding_count}",
+                f"{sign}{pd.score_delta} pts",
+            )
+        console.print(pack_table)
+
     if diff_report.new_findings:
         console.print("[bold red]Newly Introduced Findings (Regressions):[/bold red]")
         for finding in diff_report.new_findings[:10]:
@@ -278,6 +297,38 @@ def _render_terminal_summary(report: AuditReport, written: dict[str, Path]) -> N
         )
     console.print(summary_table)
 
+    if rs.pack_scores:
+        pack_table = Table(
+            title=rich_escape(
+                f"Modular Hygiene Pack Scorecards "
+                f"({rs.rules_evaluated}/{rs.rules_total} rules, {rs.rule_coverage_pct}% coverage)"
+            )
+        )
+        pack_table.add_column("Pack", style="bold")
+        pack_table.add_column("Score", justify="right")
+        pack_table.add_column("Grade", justify="center")
+        pack_table.add_column("Findings", justify="right")
+        pack_table.add_column("Coverage", justify="right")
+        for ps in rs.pack_scores:
+            pack_table.add_row(
+                rich_escape(f"{ps.pack_name} ({ps.pack_id})"),
+                f"{ps.score}/100",
+                ps.grade,
+                str(ps.finding_count),
+                f"{ps.rules_evaluated}/{ps.total_rules} ({ps.coverage_pct}%)",
+            )
+        console.print(pack_table)
+
+    if report.not_evaluated_checks:
+        console.print(
+            f"[yellow]Checks Not Evaluated ({len(report.not_evaluated_checks)}):[/yellow]"
+        )
+        for check in report.not_evaluated_checks:
+            reason_val = check.reason.value if check.reason is not None else "unknown"
+            console.print(
+                rich_escape(f"  [{check.rule_id}] {reason_val}: {check.detail or check.title}")
+            )
+
     sev = rs.severity_counts
     console.print(
         f"Findings Summary ({rs.total_findings} total): "
@@ -320,17 +371,19 @@ def _execute_pipeline(
     raw_formats: str,
     raw_fail_on: str,
     raw_as_of: str | None = None,
+    raw_packs: str = "all",
 ) -> int:
     try:
         selected_formats = _parse_formats(raw_formats)
         fail_threshold = _parse_fail_on(raw_fail_on)
         as_of_dt = _parse_as_of(raw_as_of)
+        selected_packs = parse_packs(raw_packs)
         if is_demo:
             snapshot = load_demo_snapshot(as_of_override=as_of_dt)
         else:
             assert input_path is not None
             snapshot = load_snapshot(input_path, as_of_override=as_of_dt)
-        report = run_audit(snapshot)
+        report = run_audit(snapshot, packs=selected_packs)
         written = _write_reports(report, out_dir, selected_formats)
     except (SnapshotLoadError, ValueError, OSError) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
@@ -353,6 +406,7 @@ def _execute_graph_pipeline(
     raw_as_of: str | None,
     strict_readonly: bool,
     max_pages: int,
+    raw_packs: str = "all",
 ) -> int:
     from entra_ai_audit.ingest.graph_client import (
         GraphAuthError,
@@ -367,6 +421,7 @@ def _execute_graph_pipeline(
         selected_formats = _parse_formats(raw_formats)
         fail_threshold = _parse_fail_on(raw_fail_on)
         as_of_dt = _parse_as_of(raw_as_of)
+        selected_packs = parse_packs(raw_packs)
     except ValueError as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
         return 1
@@ -411,7 +466,7 @@ def _execute_graph_pipeline(
             saved_dir = write_snapshot(snapshot, snapshot_out)
             console.print(f"Saved deterministic offline snapshot to: {rich_escape(str(saved_dir))}")
 
-        report = run_audit(snapshot)
+        report = run_audit(snapshot, packs=selected_packs)
         written = _write_reports(report, out_dir, selected_formats)
     except (GraphDependencyError, GraphAuthError, GraphPermissionGuardrailError) as exc:
         err_console.print(f"[red]Graph Error:[/red] {rich_escape(str(exc))}")
@@ -456,6 +511,13 @@ def main(
             help="Exit with code 2 if findings meet or exceed severity (low, medium, high, critical, none).",
         ),
     ] = "none",
+    packs: Annotated[
+        str,
+        typer.Option(
+            "--packs",
+            help="Comma-separated hygiene packs to evaluate (nhi, groups, pim, ca, all).",
+        ),
+    ] = "all",
     version: Annotated[
         bool,
         typer.Option(
@@ -482,6 +544,7 @@ def main(
             out_dir=out,
             raw_formats=formats,
             raw_fail_on=fail_on,
+            raw_packs=packs,
         )
         raise typer.Exit(code)
 
@@ -499,6 +562,13 @@ def scan(
             help="Path to an offline TenantSnapshot directory or JSON file.",
         ),
     ] = None,
+    demo: Annotated[
+        bool,
+        typer.Option(
+            "--demo",
+            help="Run the bundled offline Severn Valley Logistics Ltd demo tenant.",
+        ),
+    ] = False,
     graph: Annotated[
         bool,
         typer.Option(
@@ -585,11 +655,34 @@ def scan(
             help="Optional ISO-8601 UTC timestamp overriding snapshot metadata.as_of_date.",
         ),
     ] = None,
+    packs: Annotated[
+        str,
+        typer.Option(
+            "--packs",
+            help="Comma-separated hygiene packs to evaluate (nhi, groups, pim, ca, all).",
+        ),
+    ] = "all",
 ) -> None:
-    """Audit an offline Entra ID snapshot or collect a read-only live Graph snapshot."""
+    """Audit an offline Entra ID snapshot, bundled demo, or read-only live Graph snapshot."""
+    if demo and (input_path is not None or graph):
+        err_console.print("[red]Error:[/red] Cannot combine --demo with --input or --graph.")
+        raise typer.Exit(1)
+
     if graph and input_path is not None:
         err_console.print("[red]Error:[/red] Cannot combine --input with --graph.")
         raise typer.Exit(1)
+
+    if demo:
+        code = _execute_pipeline(
+            is_demo=True,
+            input_path=None,
+            out_dir=out,
+            raw_formats=formats,
+            raw_fail_on=fail_on,
+            raw_as_of=as_of,
+            raw_packs=packs,
+        )
+        raise typer.Exit(code)
 
     if graph:
         if not tenant_id:
@@ -607,13 +700,14 @@ def scan(
             raw_as_of=as_of,
             strict_readonly=strict_readonly,
             max_pages=max_pages,
+            raw_packs=packs,
         )
         raise typer.Exit(code)
 
     if input_path is None:
         err_console.print(
-            "[red]Error:[/red] Supply --input <path> for offline analysis or "
-            "--graph --tenant-id <id> for read-only Graph collection."
+            "[red]Error:[/red] Supply --input <path> for offline analysis, --demo for the "
+            "bundled demo tenant, or --graph --tenant-id <id> for read-only Graph collection."
         )
         raise typer.Exit(1)
 
@@ -624,6 +718,7 @@ def scan(
         raw_formats=formats,
         raw_fail_on=fail_on,
         raw_as_of=as_of,
+        raw_packs=packs,
     )
     raise typer.Exit(code)
 
@@ -676,6 +771,13 @@ def diff(
             "(low, medium, high, critical, none).",
         ),
     ] = "none",
+    packs: Annotated[
+        str,
+        typer.Option(
+            "--packs",
+            help="Comma-separated hygiene packs to compare (nhi, groups, pim, ca, all).",
+        ),
+    ] = "all",
 ) -> None:
     """Compare baseline and current findings.json outputs to track remediation and regressions."""
     if demo and (baseline is not None or current is not None):
@@ -692,15 +794,16 @@ def diff(
     try:
         selected_formats = _parse_formats(formats)
         fail_threshold = _parse_fail_on(fail_on_new, flag_name="--fail-on-new")
+        selected_packs = parse_packs(packs)
         if demo:
-            baseline_report = run_audit(load_demo_snapshot())
-            current_report = run_audit(load_remediated_snapshot())
+            baseline_report = run_audit(load_demo_snapshot(), packs=selected_packs)
+            current_report = run_audit(load_remediated_snapshot(), packs=selected_packs)
         else:
             assert baseline is not None and current is not None
             baseline_report = load_audit_report(baseline, label="baseline")
             current_report = load_audit_report(current, label="current")
 
-        diff_report = compute_diff(baseline_report, current_report)
+        diff_report = compute_diff(baseline_report, current_report, packs=selected_packs)
         written = _write_diff_reports(diff_report, out, selected_formats)
     except (DiffLoadError, SnapshotLoadError, ValueError, OSError) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")
@@ -741,14 +844,23 @@ def remediate(
             help="Optional rule ID filter (e.g. NHI-001) to generate scripts for a single rule.",
         ),
     ] = None,
+    packs: Annotated[
+        str,
+        typer.Option(
+            "--packs",
+            help="Comma-separated hygiene packs to generate scripts for (nhi, groups, pim, ca, all).",
+        ),
+    ] = "all",
 ) -> None:
     """Generate dry-run (-WhatIf) PowerShell 7 / Microsoft.Graph remediation scripts."""
     try:
+        selected_packs = parse_packs(packs)
         result = generate_remediations(
             findings,
             out,
             dry_run=dry_run,
             rule_filter=rule,
+            packs=selected_packs,
         )
     except (RemediationError, OSError, ValueError) as exc:
         err_console.print(f"[red]Error:[/red] {rich_escape(str(exc))}")

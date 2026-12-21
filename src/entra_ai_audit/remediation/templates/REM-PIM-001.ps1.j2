@@ -1,0 +1,71 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Standing roles     : {{ standing_roles | join(', ') | ps_comment }}
+    Assignment IDs     : {{ assignment_ids | join(', ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [ValidateRange(1, 365)]
+    [int]$EligibilityDays = 180,
+{% endblock %}
+{% block body %}
+$StandingRoles = @(
+{% for r in standing_roles %}
+    '{{ r | ps_escape }}'
+{% endfor %}
+)
+$GlobalAdminRoleDefId = '62e90394-69f5-4237-9190-012177145e10'
+
+Write-Host "Step 1: Verify Global Administrator lockout guardrail (minimum 2 Global Administrators required)."
+$activeGas = @(Get-MgRoleManagementDirectoryRoleAssignment -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All)
+$eligibleGas = @(Get-MgRoleManagementDirectoryRoleEligibilityScheduleInstance -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All -ErrorAction SilentlyContinue)
+$distinctGaPrincipals = @(($activeGas.PrincipalId + $eligibleGas.PrincipalId) | Where-Object { $_ } | Sort-Object -Unique)
+Write-Host ("Current distinct Global Administrators (active + eligible): {0}" -f $distinctGaPrincipals.Count)
+
+foreach ($roleName in $StandingRoles) {
+    $roleDef = Get-MgRoleManagementDirectoryRoleDefinition -Filter "displayName eq '$roleName'" | Select-Object -First 1
+    if (-not $roleDef) {
+        Write-Warning "Role definition '$roleName' not found; skipping."
+        continue
+    }
+
+    if ($roleName -eq 'Global Administrator') {
+        $otherGas = @($distinctGaPrincipals | Where-Object { $_ -ne $SubjectId })
+        if ($otherGas.Count -lt 1 -or $distinctGaPrincipals.Count -lt 2) {
+            throw "Self-lockout guardrail blocked removal: tenant must retain at least 2 Global Administrators (including break-glass accounts) before converting standing Global Administrator access."
+        }
+    }
+
+    $eligParams = @{
+        Action           = 'adminAssign'
+        Justification    = "Convert standing '$roleName' assignment to JIT PIM eligibility ($FindingId)."
+        RoleDefinitionId = $roleDef.Id
+        DirectoryScopeId = '/'
+        PrincipalId      = $SubjectId
+        ScheduleInfo     = @{
+            StartDateTime = (Get-Date).ToUniversalTime().ToString('o')
+            Expiration    = @{
+                Type     = 'afterDuration'
+                Duration = "P${EligibilityDays}D"
+            }
+        }
+    }
+
+    if ($PSCmdlet.ShouldProcess("Principal '$SubjectName' ($SubjectId)", "Create PIM-eligible assignment for '$roleName' ($EligibilityDays days)")) {
+        New-MgRoleManagementDirectoryRoleEligibilityScheduleRequest -BodyParameter $eligParams | Out-Null
+        Write-Host "Provisioned PIM-eligible assignment for '$roleName' on '$SubjectName'."
+    }
+
+    $removeParams = @{
+        Action           = 'adminRemove'
+        Justification    = "Remove permanent standing '$roleName' after PIM eligibility staging ($FindingId)."
+        RoleDefinitionId = $roleDef.Id
+        DirectoryScopeId = '/'
+        PrincipalId      = $SubjectId
+    }
+
+    if ($PSCmdlet.ShouldProcess("Principal '$SubjectName' ($SubjectId)", "Remove permanent standing active assignment for '$roleName'")) {
+        New-MgRoleManagementDirectoryRoleAssignmentScheduleRequest -BodyParameter $removeParams | Out-Null
+        Write-Host "Removed standing active '$roleName' assignment from '$SubjectName'."
+    }
+}
+{% endblock %}

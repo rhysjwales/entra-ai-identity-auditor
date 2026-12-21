@@ -46,8 +46,13 @@ def test_uk_cyber_essentials_exact_five_technical_controls() -> None:
     assert "FIDO2" in mappings.CYBER_ESSENTIALS_CLOUD_NOTE
 
 
-def test_all_twelve_rules_mapped_to_all_three_frameworks() -> None:
-    expected_rules = [f"NHI-{i:03d}" for i in range(1, 13)]
+def test_all_twenty_two_rules_mapped_to_all_three_frameworks() -> None:
+    expected_rules = sorted(
+        [f"NHI-{i:03d}" for i in range(1, 13)]
+        + [f"GRP-{i:03d}" for i in range(1, 5)]
+        + [f"PIM-{i:03d}" for i in range(1, 4)]
+        + [f"CA-{i:03d}" for i in range(1, 4)]
+    )
     assert sorted(mappings.RULE_CONTROL_MAPPINGS.keys()) == expected_rules
 
     for rule_id in expected_rules:

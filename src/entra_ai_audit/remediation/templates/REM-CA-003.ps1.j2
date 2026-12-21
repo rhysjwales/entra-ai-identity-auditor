@@ -1,0 +1,71 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Check type         : {{ evidence.get('check_type', 'ca_hardening') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$BreakGlassUserIds,
+    [string[]]$TrustedLocationIds = @('AllTrusted'),
+{% endblock %}
+{% block body %}
+$CheckType = '{{ evidence.get("check_type", "missing_workload_identity_ca") | ps_escape }}'
+
+Write-Host "Step 1: Verify mandatory break-glass exclusions ($($BreakGlassUserIds.Count) account(s))."
+foreach ($bgId in $BreakGlassUserIds) {
+    $bgUser = Get-MgUser -UserId $bgId -Property Id, UserPrincipalName, AccountEnabled
+    if (-not $bgUser.AccountEnabled) {
+        throw "Break-glass exclusion '$bgId' is disabled. Supply active cloud-only break-glass account IDs."
+    }
+}
+
+if ($CheckType -eq 'overbroad_ca_exclusions') {
+    Write-Host "Step 2: Tighten overbroad exclusions on Conditional Access policy '$SubjectName' ($SubjectId) to break-glass accounts only."
+    $policy = Get-MgIdentityConditionalAccessPolicy -ConditionalAccessPolicyId $SubjectId
+    $updatedConditions = @{
+        Users = @{
+            IncludeUsers  = @($policy.Conditions.Users.IncludeUsers)
+            IncludeGroups = @($policy.Conditions.Users.IncludeGroups)
+            IncludeRoles  = @($policy.Conditions.Users.IncludeRoles)
+            ExcludeUsers  = @($BreakGlassUserIds)
+            ExcludeGroups = @()
+        }
+    }
+
+    if ($PSCmdlet.ShouldProcess("Conditional Access policy '$SubjectName' ($SubjectId)", 'Replace overbroad user/group/guest exclusions with verified break-glass accounts only')) {
+        Update-MgIdentityConditionalAccessPolicy -ConditionalAccessPolicyId $SubjectId -Conditions $updatedConditions | Out-Null
+        Write-Host "Updated exclusions on policy '$SubjectName' to break-glass accounts only."
+    }
+    return
+}
+
+$UncoveredServicePrincipals = @(
+{% for sp_id in uncovered_service_principal_ids %}
+    '{{ sp_id | ps_escape }}'
+{% endfor %}
+)
+
+$workloadPolicy = @{
+    DisplayName = 'CA-003-Block-Risky-Workload-Identities (Report-Only)'
+    State       = 'enabledForReportingButNotEnforced'
+    Conditions  = @{
+        ClientApplications = @{
+            IncludeServicePrincipals = if ($UncoveredServicePrincipals.Count -gt 0) { $UncoveredServicePrincipals } else { @('All') }
+        }
+        Applications = @{ IncludeApplications = @('All') }
+        Locations    = @{
+            IncludeLocations = @('All')
+            ExcludeLocations = @($TrustedLocationIds)
+        }
+    }
+    GrantControls = @{
+        Operator        = 'OR'
+        BuiltInControls = @('block')
+    }
+}
+
+if ($PSCmdlet.ShouldProcess('Microsoft Entra Conditional Access', 'Create Workload Identity Conditional Access policy in report-only mode')) {
+    $created = New-MgIdentityConditionalAccessPolicy -BodyParameter $workloadPolicy
+    Write-Host "Created report-only Workload Identity CA policy '$($created.DisplayName)' ($($created.Id)). Review report-only logs before switching to 'enabled'."
+}
+{% endblock %}

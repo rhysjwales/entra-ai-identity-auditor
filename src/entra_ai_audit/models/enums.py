@@ -16,6 +16,9 @@ class PrincipalType(StrEnum):
     MANAGED_IDENTITY = "ManagedIdentity"
     AGENT_BLUEPRINT = "AgentBlueprint"
     RESOURCE_API = "ResourceApi"
+    SECURITY_GROUP = "SecurityGroup"
+    DIRECTORY_ROLE = "DirectoryRole"
+    CONDITIONAL_ACCESS_POLICY = "ConditionalAccessPolicy"
 
 
 class CredentialType(StrEnum):
@@ -46,6 +49,10 @@ class EdgeType(StrEnum):
     HAS_OAUTH_GRANT = "HAS_OAUTH_GRANT"
     OWNED_BY = "OWNED_BY"
     SPONSORED_BY = "SPONSORED_BY"
+    MEMBER_OF = "MEMBER_OF"
+    HAS_DIRECTORY_ROLE = "HAS_DIRECTORY_ROLE"
+    ELIGIBLE_FOR_ROLE = "ELIGIBLE_FOR_ROLE"
+    EXCLUDED_FROM_CA = "EXCLUDED_FROM_CA"
 
 
 class RiskCategory(StrEnum):
@@ -53,6 +60,20 @@ class RiskCategory(StrEnum):
     PRIVILEGE_CONSENT = "Privilege & OAuth Consent"
     LIFECYCLE_OWNERSHIP = "Lifecycle & Ownership"
     CREDENTIAL_HYGIENE = "Credential Hygiene"
+    GROUP_HYBRID_GOVERNANCE = "Groups & Hybrid Governance"
+    PRIVILEGED_ACCESS_PIM = "Privileged Access & PIM"
+    CONDITIONAL_ACCESS_AUTH = "Conditional Access & Auth Hygiene"
+
+
+class RoleAssignmentKind(StrEnum):
+    ACTIVE = "active"
+    ELIGIBLE = "eligible"
+
+
+class ConditionalAccessState(StrEnum):
+    ENABLED = "enabled"
+    DISABLED = "disabled"
+    REPORT_ONLY = "enabledForReportingButNotEnforced"
 
 
 class ResetTier(StrEnum):

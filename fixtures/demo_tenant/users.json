@@ -11,6 +11,9 @@
     "mfa_registered": true,
     "fido2_registered": true,
     "department": "IT Operations",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
     "last_sign_in_date_time": "2026-06-14T16:30:00Z"
   },
   {
@@ -25,6 +28,9 @@
     "mfa_registered": true,
     "fido2_registered": true,
     "department": "Information Security",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
     "last_sign_in_date_time": "2026-06-14T15:15:00Z"
   },
   {
@@ -37,6 +43,9 @@
     "mfa_registered": true,
     "fido2_registered": false,
     "department": "Finance",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
     "last_sign_in_date_time": "2026-06-14T14:00:00Z"
   },
   {
@@ -49,6 +58,9 @@
     "mfa_registered": true,
     "fido2_registered": false,
     "department": "Logistics Operations",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
     "last_sign_in_date_time": "2026-06-14T11:45:00Z"
   },
   {
@@ -61,6 +73,75 @@
     "mfa_registered": false,
     "fido2_registered": false,
     "department": "IT Operations",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
     "last_sign_in_date_time": "2025-09-30T17:00:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000006",
+    "user_principal_name": "breakglass.01@severnvalleylogistics.example",
+    "display_name": "Emergency Break-Glass 01",
+    "account_enabled": true,
+    "is_privileged": true,
+    "directory_roles": [
+      "Global Administrator"
+    ],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "IT Security",
+    "user_type": "Member",
+    "on_premises_sync_enabled": true,
+    "is_break_glass": true,
+    "last_sign_in_date_time": "2026-03-01T08:00:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000007",
+    "user_principal_name": "admin.cloud@severnvalleylogistics.example",
+    "display_name": "Cloud Platform Admin",
+    "account_enabled": true,
+    "is_privileged": true,
+    "directory_roles": [
+      "Global Administrator"
+    ],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "Cloud Engineering",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
+    "last_sign_in_date_time": "2026-06-13T10:20:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000008",
+    "user_principal_name": "contractor.freight@partner-freight.example",
+    "display_name": "External Freight Contractor",
+    "account_enabled": true,
+    "is_privileged": false,
+    "directory_roles": [],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "External Partners",
+    "user_type": "Guest",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
+    "last_sign_in_date_time": "2026-06-12T09:15:00Z"
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000009",
+    "user_principal_name": "admin.apps@severnvalleylogistics.example",
+    "display_name": "Application Platform Admin",
+    "account_enabled": true,
+    "is_privileged": true,
+    "directory_roles": [
+      "Application Administrator"
+    ],
+    "mfa_registered": true,
+    "fido2_registered": false,
+    "department": "Application Delivery",
+    "user_type": "Member",
+    "on_premises_sync_enabled": false,
+    "is_break_glass": false,
+    "last_sign_in_date_time": "2026-06-14T13:05:00Z"
   }
 ]

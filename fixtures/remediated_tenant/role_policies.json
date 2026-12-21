@@ -1,0 +1,22 @@
+[
+  {
+    "role_name": "Global Administrator",
+    "role_definition_id": "62e90394-69f5-4237-9190-012177145e10",
+    "requires_mfa": true,
+    "requires_phishing_resistant_mfa": true,
+    "requires_auth_context": false,
+    "requires_approval": true,
+    "max_activation_duration_hours": 4.0,
+    "requires_justification": true
+  },
+  {
+    "role_name": "Privileged Role Administrator",
+    "role_definition_id": "e8611ab8-c189-46e8-94e1-60213ab1f814",
+    "requires_mfa": true,
+    "requires_phishing_resistant_mfa": true,
+    "requires_auth_context": false,
+    "requires_approval": true,
+    "max_activation_duration_hours": 4.0,
+    "requires_justification": true
+  }
+]

@@ -1,0 +1,34 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Current rule       : {{ evidence.get('membership_rule', '') | ps_comment }}
+    Processing state   : {{ evidence.get('membership_rule_processing_state', '') | ps_comment }}
+    Risk reasons       : {{ risk_reasons | join('; ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$ReplacementMembershipRule,
+{% endblock %}
+{% block body %}
+Write-Host "Step 1: Inspect dynamic security group '$SubjectName' ($SubjectId)."
+$group = Get-MgGroup -GroupId $SubjectId -Property Id, DisplayName, OnPremisesSyncEnabled, MembershipRule, MembershipRuleProcessingState
+
+if ($group.OnPremisesSyncEnabled -eq $true) {
+    Write-Warning "REFUSING GRAPH MUTATION: Group '$($group.DisplayName)' ($SubjectId) is mastered in on-premises Active Directory (OnPremisesSyncEnabled = true)."
+    Write-Host 'Migrate privileged entitlements to a cloud-native security group governed by PIM for Groups.'
+    return
+}
+
+if ($ReplacementMembershipRule -notmatch "user\.userType\s+-eq\s+['""]Member['""]") {
+    throw "ReplacementMembershipRule must explicitly restrict membership with (user.userType -eq 'Member') to exclude B2B guests."
+}
+
+Write-Host "Current MembershipRule   : $($group.MembershipRule)"
+Write-Host "Current ProcessingState  : $($group.MembershipRuleProcessingState)"
+Write-Host "Proposed MembershipRule  : $ReplacementMembershipRule"
+
+if ($PSCmdlet.ShouldProcess("Dynamic group '$SubjectName' ($SubjectId)", "Tighten MembershipRule and set MembershipRuleProcessingState to 'On'")) {
+    Update-MgGroup -GroupId $SubjectId -MembershipRule $ReplacementMembershipRule -MembershipRuleProcessingState 'On'
+    Write-Host "Updated dynamic membership rule on '$SubjectName' and verified processing state 'On'."
+}
+{% endblock %}

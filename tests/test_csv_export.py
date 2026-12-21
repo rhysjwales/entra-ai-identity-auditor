@@ -45,17 +45,19 @@ def test_csv_renderer_columns_row_count_and_determinism(demo_snapshot: TenantSna
     rows = list(csv.reader(io.StringIO(csv_text_1)))
     assert tuple(rows[0]) == EXPECTED_COLUMNS
     assert CSV_COLUMNS == EXPECTED_COLUMNS
-    assert len(rows) - 1 == len(report.findings) == 18
+    assert len(rows) - 1 == len(report.findings) == 33
 
     # Check row content aligns with report findings and verified governance mappings
     first_row = dict(zip(rows[0], rows[1], strict=True))
     assert first_row["finding_id"] == report.findings[0].finding_id
-    assert first_row["rule_id"] == "NHI-001"
     assert first_row["severity"] == "CRITICAL"
-    assert "ASI03: Identity and Privilege Abuse" in first_row["owasp_agentic"]
-    assert "Scoped Authorization & Delegation" in first_row["nist_nccoe"]
-    assert "User access control" in first_row["cyber_essentials"]
-    assert first_row["remediation_id"] == "REM-001"
+    nhi001_row = next(
+        dict(zip(rows[0], r, strict=True)) for r in rows[1:] if r[1] == "NHI-001"
+    )
+    assert "ASI03: Identity and Privilege Abuse" in nhi001_row["owasp_agentic"]
+    assert "Scoped Authorization & Delegation" in nhi001_row["nist_nccoe"]
+    assert "User access control" in nhi001_row["cyber_essentials"]
+    assert nhi001_row["remediation_id"] == "REM-001"
 
 
 def test_csv_renderer_handles_quoting_special_characters(base_metadata: TenantMetadata) -> None:
@@ -100,7 +102,7 @@ def test_cli_demo_and_scan_support_csv_format(tmp_path: Path) -> None:
     assert csv_path.is_file()
     rows = list(csv.reader(csv_path.read_text(encoding="utf-8").splitlines()))
     assert tuple(rows[0]) == EXPECTED_COLUMNS
-    assert len(rows) - 1 == 18
+    assert len(rows) - 1 == 33
 
     scan_out = tmp_path / "scan-csv"
     res_scan = runner.invoke(
@@ -165,7 +167,7 @@ def test_cli_graph_scan_supports_csv_format(
     assert (graph_out / "findings.csv").is_file()
     rows = list(csv.reader((graph_out / "findings.csv").read_text(encoding="utf-8").splitlines()))
     assert tuple(rows[0]) == EXPECTED_COLUMNS
-    assert len(rows) - 1 == 18
+    assert len(rows) - 1 == 33
 
 
 @pytest.mark.parametrize(

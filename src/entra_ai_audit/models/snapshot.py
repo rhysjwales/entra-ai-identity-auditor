@@ -6,9 +6,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .entities import (
     AgentBlueprint,
+    ConditionalAccessPolicy,
+    DirectoryRoleAssignment,
     HumanUser,
     ManagedIdentity,
+    RoleActivationPolicy,
+    SecurityGroup,
     ServicePrincipal,
+    UserAuthMethodSummary,
     ensure_utc,
 )
 from .permissions import AppRoleAssignment, OAuth2PermissionGrant
@@ -28,6 +33,7 @@ class TenantMetadata(BaseModel):
     sign_in_telemetry_available: bool = Field(default=True)
     entra_p2_enabled: bool | None = Field(default=None)
     workload_id_premium_enabled: bool | None = Field(default=None)
+    security_defaults_enabled: bool | None = Field(default=None)
     collection_status: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("as_of_date")
@@ -50,6 +56,11 @@ class TenantSnapshot(BaseModel):
     agent_blueprints: tuple[AgentBlueprint, ...] = ()
     oauth2_permission_grants: tuple[OAuth2PermissionGrant, ...] = ()
     app_role_assignments: tuple[AppRoleAssignment, ...] = ()
+    groups: tuple[SecurityGroup, ...] = ()
+    role_assignments: tuple[DirectoryRoleAssignment, ...] = ()
+    role_policies: tuple[RoleActivationPolicy, ...] = ()
+    conditional_access_policies: tuple[ConditionalAccessPolicy, ...] = ()
+    auth_methods: tuple[UserAuthMethodSummary, ...] = ()
 
     @model_validator(mode="after")
     def _validate_unique_entity_ids(self) -> "TenantSnapshot":
@@ -60,6 +71,8 @@ class TenantSnapshot(BaseModel):
             self.service_principals,
             self.managed_identities,
             self.agent_blueprints,
+            self.groups,
+            self.conditional_access_policies,
         ):
             for entity in group:
                 if entity.id in seen:

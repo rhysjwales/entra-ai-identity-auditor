@@ -25,6 +25,14 @@ COLLECTION_FILES: tuple[tuple[str, str], ...] = (
     ("app_role_assignments", "app_role_assignments.json"),
 )
 
+OPTIONAL_COLLECTION_FILES: tuple[tuple[str, str], ...] = (
+    ("groups", "groups.json"),
+    ("role_assignments", "role_assignments.json"),
+    ("role_policies", "role_policies.json"),
+    ("conditional_access_policies", "conditional_access_policies.json"),
+    ("auth_methods", "auth_methods.json"),
+)
+
 
 def _resolve_bundled_fixture_dir(package_subdir: str, repo_subdir: str, label: str) -> Path:
     """Locate a bundled offline tenant fixture directory."""
@@ -94,11 +102,24 @@ def load_snapshot(
             raise SnapshotLoadError(
                 f"Snapshot directory '{input_path}' is missing required 'tenant_metadata.json'."
             )
-        payload = {"metadata": _read_json_file(metadata_file)}
+        metadata_raw = _read_json_file(metadata_file)
+        if not isinstance(metadata_raw, dict):
+            raise SnapshotLoadError(
+                f"Metadata file '{metadata_file}' must contain a top-level JSON object."
+            )
+        collection_status = dict(metadata_raw.get("collection_status") or {})
+        payload = {"metadata": {**metadata_raw, "collection_status": collection_status}}
         for field_name, filename in COLLECTION_FILES:
             file_path = input_path / filename
             if file_path.is_file():
                 payload[field_name] = _read_json_file(file_path)
+            else:
+                payload[field_name] = []
+        for field_name, filename in OPTIONAL_COLLECTION_FILES:
+            file_path = input_path / filename
+            if file_path.is_file():
+                payload[field_name] = _read_json_file(file_path)
+                collection_status.setdefault(field_name, "collected")
             else:
                 payload[field_name] = []
     else:

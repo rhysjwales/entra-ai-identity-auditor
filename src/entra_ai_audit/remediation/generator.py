@@ -3,6 +3,7 @@
 import json
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from pydantic import ValidationError
 
+from entra_ai_audit.engine.packs import pack_for_rule, parse_packs
 from entra_ai_audit.models.findings import AuditFinding, AuditReport
 from entra_ai_audit.reporting.markdown_renderer import md_table_escape
 
@@ -242,6 +244,197 @@ REMEDIATION_SPECS: dict[str, RemediationSpec] = {
             "active until cutover and remove the staged key via Remove-MgApplicationPassword."
         ),
     ),
+    "REM-GRP-001": RemediationSpec(
+        remediation_id="REM-GRP-001",
+        rule_id="GRP-001",
+        action_slug="Remove-NestedGroupPrivilegeLink",
+        template_name="REM-GRP-001.ps1.j2",
+        required_modules=("Microsoft.Graph.Authentication", "Microsoft.Graph.Groups"),
+        required_scopes=("GroupMember.ReadWrite.All", "Group.Read.All"),
+        impact_summary=(
+            "Removing a nested group link immediately revokes inherited directory role or "
+            "sensitive app access for members of the child group. Refuses Graph mutation on "
+            "AD-synced groups and provides on-premises AD guidance."
+        ),
+        rollback_summary=(
+            "Re-add the child group or grant explicit PIM-eligible membership to approved "
+            "principals after verifying business justification."
+        ),
+    ),
+    "REM-GRP-002": RemediationSpec(
+        remediation_id="REM-GRP-002",
+        rule_id="GRP-002",
+        action_slug="Migrate-HybridSyncedPrivilegedGroup",
+        template_name="REM-GRP-002.ps1.j2",
+        required_modules=("Microsoft.Graph.Authentication", "Microsoft.Graph.Groups"),
+        required_scopes=("Group.Read.All",),
+        impact_summary=(
+            "Read-only verification and hybrid migration advisory. Refuses Microsoft Graph "
+            "mutation on on-premises AD-synced groups and outputs ActiveDirectory module "
+            "and cloud-native migration commands."
+        ),
+        rollback_summary=(
+            "Retain the legacy AD group in read-only audit mode until all cloud roles and "
+            "app assignments are validated on the cloud-native replacement group."
+        ),
+    ),
+    "REM-GRP-003": RemediationSpec(
+        remediation_id="REM-GRP-003",
+        rule_id="GRP-003",
+        action_slug="Assign-PrivilegedGroupOwner",
+        template_name="REM-GRP-003.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Groups",
+            "Microsoft.Graph.Users",
+        ),
+        required_scopes=("Group.ReadWrite.All", "User.Read.All"),
+        impact_summary=(
+            "Assigns an active human owner and cleans up disabled legacy owners on "
+            "cloud-native privileged groups. Refuses Graph mutation on AD-synced groups."
+        ),
+        rollback_summary=(
+            "Remove the newly assigned owner with Remove-MgGroupOwnerByRef and nominate an "
+            "alternative active IAM steward."
+        ),
+    ),
+    "REM-GRP-004": RemediationSpec(
+        remediation_id="REM-GRP-004",
+        rule_id="GRP-004",
+        action_slug="Tighten-DynamicPrivilegedGroupRule",
+        template_name="REM-GRP-004.ps1.j2",
+        required_modules=("Microsoft.Graph.Authentication", "Microsoft.Graph.Groups"),
+        required_scopes=("Group.ReadWrite.All",),
+        impact_summary=(
+            "Tightening a dynamic membership rule and ensuring processing state 'On' "
+            "re-evaluates group membership and removes guests or out-of-scope users."
+        ),
+        rollback_summary=(
+            "Restore the previously documented membership rule string via Update-MgGroup "
+            "after confirming required user attributes."
+        ),
+    ),
+    "REM-PIM-001": RemediationSpec(
+        remediation_id="REM-PIM-001",
+        rule_id="PIM-001",
+        action_slug="Convert-StandingRoleToPimEligible",
+        template_name="REM-PIM-001.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.Governance",
+        ),
+        required_scopes=("RoleManagement.ReadWrite.Directory",),
+        impact_summary=(
+            "Converts permanent standing Tier-0 directory role assignments to time-bound "
+            "PIM eligibility while enforcing a minimum of 2 Global Administrators."
+        ),
+        rollback_summary=(
+            "Re-activate the role through PIM or assign a time-bounded active schedule "
+            "via New-MgRoleManagementDirectoryRoleAssignmentScheduleRequest."
+        ),
+    ),
+    "REM-PIM-002": RemediationSpec(
+        remediation_id="REM-PIM-002",
+        rule_id="PIM-002",
+        action_slug="Harden-PimRoleActivationPolicy",
+        template_name="REM-PIM-002.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.Governance",
+        ),
+        required_scopes=("RoleManagementPolicy.ReadWrite.Directory",),
+        impact_summary=(
+            "Enforces maximum 4-hour activation duration (<= 8h benchmark), MFA, "
+            "justification, and peer approval on Tier-0 PIM activation policies."
+        ),
+        rollback_summary=(
+            "Adjust approval stages or activation duration back via "
+            "Update-MgPolicyRoleManagementPolicyRule under change control."
+        ),
+    ),
+    "REM-PIM-003": RemediationSpec(
+        remediation_id="REM-PIM-003",
+        rule_id="PIM-003",
+        action_slug="Remediate-GlobalAdminAndBreakGlass",
+        template_name="REM-PIM-003.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.Governance",
+        ),
+        required_scopes=("RoleManagement.ReadWrite.Directory",),
+        impact_summary=(
+            "Trims excess Global Administrator assignments toward the 2 to 4 benchmark "
+            "with a mandatory guardrail retaining at least 2 Global Administrators, or "
+            "outputs break-glass hardening guidance."
+        ),
+        rollback_summary=(
+            "Re-provision PIM eligibility for any administrator removed in error via "
+            "New-MgRoleManagementDirectoryRoleEligibilityScheduleRequest."
+        ),
+    ),
+    "REM-CA-001": RemediationSpec(
+        remediation_id="REM-CA-001",
+        rule_id="CA-001",
+        action_slug="Deploy-BaselineConditionalAccessReportOnly",
+        template_name="REM-CA-001.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.SignIns",
+            "Microsoft.Graph.Users",
+        ),
+        required_scopes=("Policy.ReadWrite.ConditionalAccess", "User.Read.All"),
+        impact_summary=(
+            "Creates missing legacy-authentication block and baseline MFA Conditional "
+            "Access policies strictly in report-only mode (enabledForReportingButNotEnforced) "
+            "with mandatory break-glass user exclusions."
+        ),
+        rollback_summary=(
+            "Delete or disable the report-only policy via "
+            "Remove-MgIdentityConditionalAccessPolicy before switching State to 'enabled'."
+        ),
+    ),
+    "REM-CA-002": RemediationSpec(
+        remediation_id="REM-CA-002",
+        rule_id="CA-002",
+        action_slug="Deploy-PhishingResistantAdminMfaReportOnly",
+        template_name="REM-CA-002.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.SignIns",
+            "Microsoft.Graph.Users",
+        ),
+        required_scopes=("Policy.ReadWrite.ConditionalAccess", "User.Read.All"),
+        impact_summary=(
+            "Creates a report-only Conditional Access policy requiring phishing-resistant "
+            "MFA (FIDO2 / passkeys / Windows Hello) for privileged roles with mandatory "
+            "break-glass user exclusions."
+        ),
+        rollback_summary=(
+            "Remove or disable the report-only policy before enabling until all "
+            "administrators have registered FIDO2 or passkey credentials."
+        ),
+    ),
+    "REM-CA-003": RemediationSpec(
+        remediation_id="REM-CA-003",
+        rule_id="CA-003",
+        action_slug="Harden-WorkloadCaAndPolicyExclusions",
+        template_name="REM-CA-003.ps1.j2",
+        required_modules=(
+            "Microsoft.Graph.Authentication",
+            "Microsoft.Graph.Identity.SignIns",
+            "Microsoft.Graph.Users",
+        ),
+        required_scopes=("Policy.ReadWrite.ConditionalAccess", "User.Read.All"),
+        impact_summary=(
+            "Creates a report-only Workload Identity Conditional Access policy for "
+            "high-privilege service principals or tightens overbroad policy exclusions "
+            "to verified break-glass accounts only."
+        ),
+        rollback_summary=(
+            "Restore documented policy exclusions or delete the report-only Workload "
+            "Identity CA policy if sign-in logs reveal unexpected workload locations."
+        ),
+    ),
 }
 
 _SLUG_RE = re.compile(r"[^A-Za-z0-9]+")
@@ -385,6 +578,7 @@ def generate_remediations(
     *,
     dry_run: bool = True,
     rule_filter: str | None = None,
+    packs: Sequence[str] | str | None = None,
 ) -> RemediationResult:
     """Generate per-finding PowerShell 7 remediation scripts and remediation-index.md."""
     report = load_audit_report(findings_path)
@@ -392,6 +586,11 @@ def generate_remediations(
     env = _create_jinja_env()
 
     selected_findings = list(report.findings)
+    if packs is not None:
+        allowed_packs = set(parse_packs(packs))
+        selected_findings = [
+            f for f in selected_findings if pack_for_rule(f.rule_id) in allowed_packs
+        ]
     if rule_filter is not None:
         wanted = rule_filter.strip().upper()
         selected_findings = [f for f in selected_findings if f.rule_id.upper() == wanted]
@@ -429,6 +628,17 @@ def generate_remediations(
         )
         delegation_chain = _normalise_list(ev.get("delegation_chain"))
         expiry_dates_utc = _normalise_list(ev.get("expiry_dates_utc"))
+        nested_group_ids = _normalise_list(ev.get("nested_group_ids"))
+        reached_privileges = _normalise_list(ev.get("reached_privileges"))
+        risk_reasons = _normalise_list(ev.get("risk_reasons"))
+        standing_roles = _normalise_list(ev.get("standing_roles"))
+        weaknesses = _normalise_list(ev.get("weaknesses"))
+        ca_gaps = _normalise_list(ev.get("gaps"))
+        methods_registered = _normalise_list(ev.get("methods_registered"))
+        phishable_methods = _normalise_list(ev.get("phishable_methods"))
+        uncovered_service_principal_ids = _normalise_list(
+            ev.get("uncovered_service_principal_ids")
+        )
 
         rendered = template.render(
             report=report,
@@ -450,6 +660,15 @@ def generate_remediations(
             matched_permissions=matched_permissions,
             delegation_chain=delegation_chain,
             expiry_dates_utc=expiry_dates_utc,
+            nested_group_ids=nested_group_ids,
+            reached_privileges=reached_privileges,
+            risk_reasons=risk_reasons,
+            standing_roles=standing_roles,
+            weaknesses=weaknesses,
+            ca_gaps=ca_gaps,
+            methods_registered=methods_registered,
+            phishable_methods=phishable_methods,
+            uncovered_service_principal_ids=uncovered_service_principal_ids,
             evidence=ev,
         )
         script_path.write_text(rendered, encoding="utf-8")

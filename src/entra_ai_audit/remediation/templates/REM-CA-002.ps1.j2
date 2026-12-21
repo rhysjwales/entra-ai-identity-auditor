@@ -1,0 +1,51 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    User UPN           : {{ evidence.get('user_principal_name', finding.subject_name) | ps_comment }}
+    Registered methods : {{ methods_registered | join(', ') | ps_comment }}
+    Phishable methods  : {{ phishable_methods | join(', ') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$BreakGlassUserIds,
+    [string]$PhishingResistantStrengthId = '00000000-0000-0000-0000-000000000004',
+{% endblock %}
+{% block body %}
+Write-Host "Step 1: Verify mandatory break-glass exclusions ($($BreakGlassUserIds.Count) account(s))."
+foreach ($bgId in $BreakGlassUserIds) {
+    $bgUser = Get-MgUser -UserId $bgId -Property Id, UserPrincipalName, AccountEnabled
+    if (-not $bgUser.AccountEnabled) {
+        throw "Break-glass exclusion '$bgId' is disabled. Supply active cloud-only break-glass account IDs."
+    }
+}
+
+Write-Host "Step 2: Instruct privileged user '$SubjectName' ($SubjectId) to register FIDO2 / Passkey or Windows Hello for Business before enforcing phishing-resistant MFA."
+
+$prMfaPolicy = @{
+    DisplayName = 'CA-002-Require-Phishing-Resistant-MFA-Admins (Report-Only)'
+    State       = 'enabledForReportingButNotEnforced'
+    Conditions  = @{
+        ClientAppTypes = @('all')
+        Applications   = @{ IncludeApplications = @('All') }
+        Users          = @{
+            IncludeRoles = @(
+                '62e90394-69f5-4237-9190-012177145e10',
+                'e8611ab8-c189-46e8-94e1-60213ab1f814',
+                '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3',
+                '158c047a-c907-4556-b7ef-446551a6b5f7',
+                '194ae4cb-b126-40b2-bd5b-6091b380977d'
+            )
+            ExcludeUsers = @($BreakGlassUserIds)
+        }
+    }
+    GrantControls = @{
+        Operator               = 'OR'
+        AuthenticationStrength = @{ Id = $PhishingResistantStrengthId }
+    }
+}
+
+if ($PSCmdlet.ShouldProcess('Microsoft Entra Conditional Access', 'Create Phishing-Resistant MFA for Privileged Roles policy in report-only mode with break-glass exclusions')) {
+    $created = New-MgIdentityConditionalAccessPolicy -BodyParameter $prMfaPolicy
+    Write-Host "Created report-only policy '$($created.DisplayName)' ($($created.Id)). Confirm FIDO2 / passkey enrolment for '$SubjectName' before enabling."
+}
+{% endblock %}

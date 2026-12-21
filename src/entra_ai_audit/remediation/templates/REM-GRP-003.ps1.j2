@@ -1,0 +1,52 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Ownerless          : {{ evidence.get('is_ownerless', False) | ps_comment }}
+    Stale              : {{ evidence.get('is_stale', False) | ps_comment }}
+    On-premises synced : {{ evidence.get('on_premises_sync_enabled', False) | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$NewOwnerObjectId,
+{% endblock %}
+{% block body %}
+$DisabledOwnerIds = @(
+{% for oid in disabled_owner_ids %}
+    '{{ oid | ps_escape }}'
+{% endfor %}
+)
+
+Write-Host "Step 1: Inspect group '$SubjectName' ($SubjectId) and validate target owner '$NewOwnerObjectId'."
+$group = Get-MgGroup -GroupId $SubjectId -Property Id, DisplayName, OnPremisesSyncEnabled, OnPremisesSamAccountName
+
+if ($group.OnPremisesSyncEnabled -eq $true) {
+    $sam = if ($group.OnPremisesSamAccountName) { $group.OnPremisesSamAccountName } else { $group.DisplayName }
+    Write-Warning "REFUSING GRAPH MUTATION: Group '$($group.DisplayName)' ($SubjectId) is mastered in on-premises Active Directory (OnPremisesSyncEnabled = true)."
+    Write-Host 'On-premises Active Directory remediation guidance:'
+    Write-Host "  1. Assign an active ManagedBy owner in Active Directory:"
+    Write-Host "     Set-ADGroup -Identity '$sam' -ManagedBy '<ActiveOwnerSamAccountName>' -WhatIf"
+    Write-Host '  2. Review stale membership and migrate cloud privileges to a cloud-native security group.'
+    return
+}
+
+$newOwner = Get-MgUser -UserId $NewOwnerObjectId -Property Id, UserPrincipalName, AccountEnabled
+if (-not $newOwner.AccountEnabled) {
+    throw "Target owner '$($newOwner.UserPrincipalName)' ($NewOwnerObjectId) is disabled. Choose an active human owner."
+}
+
+$ownerRef = @{
+    '@odata.id' = "https://graph.microsoft.com/v1.0/directoryObjects/$NewOwnerObjectId"
+}
+
+if ($PSCmdlet.ShouldProcess("Security group '$SubjectName' ($SubjectId)", "Assign active human owner '$($newOwner.UserPrincipalName)'")) {
+    New-MgGroupOwnerByRef -GroupId $SubjectId -BodyParameter $ownerRef
+    Write-Host "Assigned active owner '$($newOwner.UserPrincipalName)' to group '$SubjectName'."
+}
+
+foreach ($oldOwnerId in $DisabledOwnerIds) {
+    if ($PSCmdlet.ShouldProcess("Security group '$SubjectName' ($SubjectId)", "Remove disabled legacy owner '$oldOwnerId'")) {
+        Remove-MgGroupOwnerByRef -GroupId $SubjectId -DirectoryObjectId $oldOwnerId
+        Write-Host "Removed disabled owner '$oldOwnerId' from group '$SubjectName'."
+    }
+}
+{% endblock %}

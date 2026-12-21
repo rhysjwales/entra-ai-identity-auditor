@@ -1,0 +1,50 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Check type         : {{ evidence.get('check_type', 'global_admin_or_break_glass') | ps_comment }}
+{% endblock %}
+{% block extra_params %}
+    [string[]]$PrincipalIdsToRemoveFromGlobalAdmin = @(),
+{% endblock %}
+{% block body %}
+$CheckType = '{{ evidence.get("check_type", "global_admin_count") | ps_escape }}'
+$GlobalAdminRoleDefId = '62e90394-69f5-4237-9190-012177145e10'
+
+Write-Host "Step 1: Audit current Global Administrator assignments (benchmark: 2 to 4 distinct principals)."
+$activeGas = @(Get-MgRoleManagementDirectoryRoleAssignment -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All)
+$eligibleGas = @(Get-MgRoleManagementDirectoryRoleEligibilityScheduleInstance -Filter "roleDefinitionId eq '$GlobalAdminRoleDefId'" -All -ErrorAction SilentlyContinue)
+$distinctGaPrincipals = @(($activeGas.PrincipalId + $eligibleGas.PrincipalId) | Where-Object { $_ } | Sort-Object -Unique)
+Write-Host ("Distinct Global Administrators currently assigned: {0}" -f $distinctGaPrincipals.Count)
+
+if ($CheckType -eq 'break_glass_hygiene') {
+    Write-Host "Break-glass emergency account remediation checklist for '$SubjectName' ($SubjectId):"
+    Write-Host '  1. Ensure the break-glass account is strictly cloud-only (OnPremisesSyncEnabled = false) and enabled.'
+    Write-Host '  2. Register two physical FIDO2 security keys (phishing-resistant MFA) stored in separate tamper-evident safes.'
+    Write-Host '  3. Exclude only verified cloud-only break-glass accounts from Conditional Access policies.'
+    Write-Host '  4. Configure Azure Monitor alerts on any break-glass sign-in event and test quarterly.'
+    return
+}
+
+if ($PrincipalIdsToRemoveFromGlobalAdmin.Count -eq 0) {
+    Write-Warning 'No -PrincipalIdsToRemoveFromGlobalAdmin supplied. Review the list above and pass excess non-break-glass Global Administrator IDs.'
+    return
+}
+
+$remainingAfterRemoval = @($distinctGaPrincipals | Where-Object { $_ -notin $PrincipalIdsToRemoveFromGlobalAdmin })
+if ($remainingAfterRemoval.Count -lt 2) {
+    throw "Self-lockout guardrail blocked change: removing the specified principals would leave $($remainingAfterRemoval.Count) Global Administrator(s). At least 2 Global Administrators MUST remain."
+}
+
+foreach ($pid in $PrincipalIdsToRemoveFromGlobalAdmin) {
+    $removeParams = @{
+        Action           = 'adminRemove'
+        Justification    = "Reduce Global Administrator count to 2 to 4 benchmark ($FindingId)."
+        RoleDefinitionId = $GlobalAdminRoleDefId
+        DirectoryScopeId = '/'
+        PrincipalId      = $pid
+    }
+    if ($PSCmdlet.ShouldProcess("Global Administrator principal '$pid'", 'Remove excess Global Administrator assignment (retaining >= 2 Global Administrators)')) {
+        New-MgRoleManagementDirectoryRoleAssignmentScheduleRequest -BodyParameter $removeParams | Out-Null
+        Write-Host "Removed excess Global Administrator assignment for '$pid'."
+    }
+}
+{% endblock %}

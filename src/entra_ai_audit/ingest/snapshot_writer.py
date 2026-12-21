@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from entra_ai_audit.ingest.loader import COLLECTION_FILES
+from entra_ai_audit.ingest.loader import COLLECTION_FILES, OPTIONAL_COLLECTION_FILES
 from entra_ai_audit.models.snapshot import TenantSnapshot
 
 
@@ -25,5 +25,8 @@ def write_snapshot(snapshot: TenantSnapshot, out_dir: Path) -> Path:
     _write_canonical_json(out_dir / "tenant_metadata.json", dumped["metadata"])
     for field_name, filename in COLLECTION_FILES:
         _write_canonical_json(out_dir / filename, dumped[field_name])
+    for field_name, filename in OPTIONAL_COLLECTION_FILES:
+        if dumped[field_name] or snapshot.metadata.collection_status.get(field_name) == "collected":
+            _write_canonical_json(out_dir / filename, dumped[field_name])
 
     return out_dir

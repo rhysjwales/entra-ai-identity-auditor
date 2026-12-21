@@ -14,6 +14,22 @@
 | **Grade & Posture** | **Grade {{ report.risk_summary.grade }} ({{ report.risk_summary.posture_rating }})** |
 | **Recommended Action Window** | {{ report.risk_summary.recommended_action_window }} |
 | **Total Findings** | {{ report.risk_summary.total_findings }} (CRITICAL: {{ report.risk_summary.severity_counts["CRITICAL"] }}, HIGH: {{ report.risk_summary.severity_counts["HIGH"] }}, MEDIUM: {{ report.risk_summary.severity_counts["MEDIUM"] }}, LOW: {{ report.risk_summary.severity_counts["LOW"] }}) |
+{% if report.risk_summary.evaluated_packs %}
+| **Evaluated Packs & Coverage** | `{{ report.risk_summary.evaluated_packs | join(", ") }}` ({{ report.risk_summary.rules_evaluated }}/{{ report.risk_summary.rules_total }} rules, {{ report.risk_summary.rule_coverage_pct }}% coverage) |
+{% endif %}
+{% if report.risk_summary.v1_nhi_score is not none %}
+| **v1-Compatible NHI Score** | {{ report.risk_summary.v1_nhi_score }} / 100 |
+{% endif %}
+
+{% if report.risk_summary.pack_scores %}
+### Modular Hygiene Pack Scorecards
+
+| Pack | Score | Grade | Weight | Findings (C/H/M/L) | Rule Coverage |
+| --- | ---: | --- | ---: | --- | --- |
+{% for ps in report.risk_summary.pack_scores %}
+| {{ ps.pack_name }} (`{{ ps.pack_id }}`) | {{ ps.score }} / 100 | Grade {{ ps.grade }} | {{ (ps.weight * 100) | round(0) | int }}% | {{ ps.finding_count }} ({{ ps.severity_counts["CRITICAL"] }}C/{{ ps.severity_counts["HIGH"] }}H/{{ ps.severity_counts["MEDIUM"] }}M/{{ ps.severity_counts["LOW"] }}L) | {{ ps.rules_evaluated }}/{{ ps.total_rules }} ({{ ps.coverage_pct }}%) |
+{% endfor %}
+{% endif %}
 
 ### Category Exposure Breakdown
 
@@ -31,6 +47,11 @@
 - AI Agent Blueprints: {{ report.inventory.agent_blueprints }}
 - OAuth2 Permission Grants: {{ report.inventory.oauth2_permission_grants }}
 - App Role Assignments: {{ report.inventory.app_role_assignments }}
+{% if report.inventory.groups %}- Security Groups: {{ report.inventory.groups }}
+{% endif %}{% if report.inventory.role_assignments %}- Directory Role Assignments: {{ report.inventory.role_assignments }}
+{% endif %}{% if report.inventory.conditional_access_policies %}- Conditional Access Policies: {{ report.inventory.conditional_access_policies }}
+{% endif %}{% if report.inventory.auth_methods %}- User Auth Method Profiles: {{ report.inventory.auth_methods }}
+{% endif %}
 
 ## Attack-Path & Blast-Radius Overview
 
