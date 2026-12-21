@@ -1,4 +1,4 @@
-"""Stage 2 schema stub for the Helpdesk Reset Guard tamper-evident ledger."""
+"""Stage 2 Pydantic v2 models for the Helpdesk Reset Guard policy and ledger."""
 
 from datetime import datetime
 
@@ -6,6 +6,43 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .entities import ensure_utc
 from .enums import ResetTier, VerificationMethod, VerificationOutcome
+
+
+class ResetTierPolicy(BaseModel):
+    """Configurable verification requirements for a single helpdesk reset tier."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    description: str = Field(default="")
+    require_directory_contact_confirmation: bool = Field(
+        default=True,
+        description=(
+            "Require operator attestation that callback numbers were sourced from "
+            "Entra ID or HRIS, never from the caller."
+        ),
+    )
+    min_independent_checks: int = Field(
+        default=2,
+        ge=1,
+        description="Minimum number of distinct independent out-of-band checks required.",
+    )
+    required_all: tuple[VerificationMethod, ...] = Field(
+        default=(),
+        description="Verification methods that must all be completed.",
+    )
+    required_any_one_of: tuple[VerificationMethod, ...] = Field(
+        default=(),
+        description="At least one verification method from this set must be completed.",
+    )
+
+
+class ResetPolicyConfig(BaseModel):
+    """Policy configuration loaded from reset-policy.json."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: str = Field(default="1.0.0")
+    tiers: dict[ResetTier, ResetTierPolicy]
 
 
 class ResetVerificationRecord(BaseModel):
@@ -25,7 +62,10 @@ class ResetVerificationRecord(BaseModel):
     checks_completed: tuple[VerificationMethod, ...]
     directory_contact_confirmed: bool = Field(
         ...,
-        description="Operator attested that callback numbers were sourced from Entra/HRIS, never the caller.",
+        description=(
+            "Operator attested that callback numbers were sourced from Entra/HRIS, "
+            "never the caller."
+        ),
     )
     verified_id_presentation_ref: str | None = None
     manager_callback_ref: str | None = None

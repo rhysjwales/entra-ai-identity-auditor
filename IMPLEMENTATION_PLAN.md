@@ -5,7 +5,7 @@
 - **Repository & Portfolio**: https://github.com/rhysjwales | https://rhysj.wales
 - **Target Runtime**: Python 3.12+ (with generated PowerShell 7 / `Microsoft.Graph` remediation scripts)
 - **Licence**: MIT
-- **Status**: Engineering specification (Stage 1 implemented)
+- **Status**: Stages 1, 2 and 3 implemented
 
 ## Table of Contents
 

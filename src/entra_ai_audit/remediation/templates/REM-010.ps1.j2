@@ -1,0 +1,20 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Last Sign-In UTC       : {{ (evidence.get('last_sign_in_date_time') or 'Never recorded') | ps_comment }}
+    Days Inactive          : {{ (evidence.get('days_inactive', 0)) | ps_comment }}
+    Active Credential Count: {{ (evidence.get('active_credential_count', 0)) | ps_comment }}
+    Active Permission Count: {{ (evidence.get('permission_count', 0)) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To re-enable immediately if an infrequent scheduled job requires this identity, run Update-MgServicePrincipal -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -AccountEnabled:$true.
+{% endblock %}
+{% block body %}
+$sp = Get-MgServicePrincipal -ServicePrincipalId $SubjectId
+Write-Host "Pre-flight SP state: DisplayName='$($sp.DisplayName)' AccountEnabled=$($sp.AccountEnabled) AppId=$($sp.AppId)"
+
+if (-not $sp.AccountEnabled) {
+    Write-Host "ServicePrincipal '$SubjectName' ($SubjectId) is already disabled."
+} elseif ($PSCmdlet.ShouldProcess("Stale ServicePrincipal '$SubjectName' ($SubjectId)", 'Disable account (AccountEnabled = $false)')) {
+    Update-MgServicePrincipal -ServicePrincipalId $SubjectId -AccountEnabled:$false
+}
+{% endblock %}

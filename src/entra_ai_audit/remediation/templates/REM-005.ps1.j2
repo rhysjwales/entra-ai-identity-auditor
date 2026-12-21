@@ -1,0 +1,31 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Blueprint ID        : {{ (evidence.get('blueprint_id', '')) | ps_comment }}
+    Autonomous Execution: {{ (evidence.get('autonomous_execution', True)) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To revert owner assignment, run Remove-MgServicePrincipalOwnerByRef -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -DirectoryObjectId '<NewOwnerObjectId>'.
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Object ID (GUID) of the active human user to assign as accountable owner.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$NewOwnerObjectId,
+
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Object ID (GUID) of the active human sponsor responsible for this autonomous agent.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$SponsorObjectId,
+
+{% endblock %}
+{% block body %}
+$BlueprintId = '{{ (evidence.get('blueprint_id', '')) | ps_escape }}'
+Write-Host "Inspecting autonomous agent '$SubjectName' ($SubjectId, Blueprint: $BlueprintId)."
+
+$ownerBody = @{
+    '@odata.id' = "https://graph.microsoft.com/v1.0/directoryObjects/$NewOwnerObjectId"
+}
+if ($PSCmdlet.ShouldProcess("Autonomous Agent '$SubjectName' ($SubjectId)", "Assign active owner $NewOwnerObjectId")) {
+    New-MgServicePrincipalOwnerByRef -ServicePrincipalId $SubjectId -BodyParameter $ownerBody
+}
+
+Write-Host "Record human sponsor '$SponsorObjectId' in Entra Agent ID sponsor governance for blueprint '$BlueprintId' and verify sponsor account is enabled."
+{% endblock %}

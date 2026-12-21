@@ -1,0 +1,63 @@
+#Requires -Version 7.2
+#Requires -Modules {{ modules_csv }}
+
+<#
+.SYNOPSIS
+    [{{ spec.remediation_id }} / {{ finding.rule_id }}] {{ finding.title | ps_comment }}
+    Finding ID : {{ finding.finding_id | ps_comment }}
+    Severity   : {{ finding.severity.value | ps_comment }}
+    Subject    : {{ finding.subject_name | ps_comment }} ({{ finding.subject_id | ps_comment }})
+    SubjectType: {{ finding.subject_type.value | ps_comment }}
+    Tenant     : {{ report.tenant_display_name | ps_comment }} ({{ report.tenant_id | ps_comment }})
+    As-Of Date : {{ as_of_iso | ps_comment }}
+
+.DESCRIPTION
+    {{ finding.summary | ps_comment }}
+{% block extra_description %}{% endblock %}
+
+.NOTES
+    MINIMUM MICROSOFT GRAPH WRITE SCOPES REQUIRED:
+    Connect-MgGraph -TenantId '{{ report.tenant_id | ps_escape }}' -Scopes {{ scopes_ps_list }}
+
+    PRE-FLIGHT IMPACT SUMMARY:
+    {{ spec.impact_summary | ps_comment }}
+{% block extra_impact %}{% endblock %}
+
+    ROLLBACK NOTES:
+    {{ spec.rollback_summary | ps_comment }}
+{% block extra_rollback %}{% endblock %}
+
+    SAFETY MODE:
+    This script defaults strictly to dry-run (-WhatIf via $WhatIfPreference = $true).
+    Pass -Execute only after peer review and approved change control.
+#>
+
+[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
+param(
+{% block extra_params %}{% endblock %}
+    [switch]$Execute
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+if (-not $Execute) {
+    $WhatIfPreference = $true
+    Write-Warning 'DRY-RUN MODE ACTIVE (-WhatIf). Re-run with -Execute after change-board approval.'
+}
+
+$ExpectedTenantId = '{{ report.tenant_id | ps_escape }}'
+$FindingId        = '{{ finding.finding_id | ps_escape }}'
+$SubjectId        = '{{ finding.subject_id | ps_escape }}'
+$SubjectName      = '{{ finding.subject_name | ps_escape }}'
+
+$ctx = Get-MgContext
+if (-not $ctx -or $ctx.TenantId -ne $ExpectedTenantId) {
+    $actualTenant = if ($ctx) { $ctx.TenantId } else { 'NOT CONNECTED' }
+    throw "Tenant guardrail failed. Expected TenantId '$ExpectedTenantId', connected to '$actualTenant'."
+}
+
+Write-Host "Verified Microsoft Graph context for tenant '$ExpectedTenantId' (Finding: $FindingId)."
+Write-Host "Target subject: '$SubjectName' ($SubjectId)"
+
+{% block body %}{% endblock %}

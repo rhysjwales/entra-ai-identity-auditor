@@ -1,0 +1,31 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Identity Type    : {{ (evidence.get('identity_type', '')) | ps_comment }}
+    Azure Resource ID: {{ (evidence.get('azure_resource_id', '')) | ps_comment }}
+    Tier 0 Roles     : {{ (tier0_roles | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To restore a Managed Identity Graph app role assignment if required, run New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -PrincipalId '{{ finding.subject_id | ps_escape }}' -ResourceId '<graph-sp-id>' -AppRoleId '<recorded-app-role-id>'.
+{% endblock %}
+{% block body %}
+$AzureResourceId = '{{ (evidence.get('azure_resource_id', '')) | ps_escape }}'
+$AssignmentIds = @(
+{% for aid in assignment_ids %}
+    '{{ aid | ps_escape }}'
+{% endfor %}
+)
+
+Write-Host "Managed Identity Azure Resource ID: $AzureResourceId"
+$currentAssignments = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SubjectId -All
+foreach ($assignmentId in $AssignmentIds) {
+    $match = $currentAssignments | Where-Object { $_.Id -eq $assignmentId }
+    if (-not $match) {
+        Write-Warning "AppRoleAssignment '$assignmentId' not found on Managed Identity '$SubjectId'."
+        continue
+    }
+    Write-Host "Pre-flight assignment: Id=$($match.Id) AppRoleId=$($match.AppRoleId) ResourceId=$($match.ResourceId)"
+    if ($PSCmdlet.ShouldProcess("Managed Identity '$SubjectName' ($SubjectId) AppRoleAssignment $assignmentId", 'Remove excessive Tier 0 Graph role')) {
+        Remove-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SubjectId -AppRoleAssignmentId $assignmentId
+    }
+}
+{% endblock %}

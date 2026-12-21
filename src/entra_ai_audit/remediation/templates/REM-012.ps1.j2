@@ -1,0 +1,51 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Expiring Key ID(s)    : {{ (credential_ids | join(', ')) | ps_comment }}
+    Minimum Days Remaining: {{ (evidence.get('min_days_remaining', 0)) | ps_comment }}
+    Expiry Date(s) UTC    : {{ (expiry_dates_utc | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    Keep the existing unexpired credential active during overlap testing. If the newly staged credential fails validation, remove only the staged key via Remove-MgApplicationPassword.
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Application registration Object ID (GUID), not the Service Principal Object ID.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$ApplicationObjectId,
+
+    [ValidateRange(1, 180)]
+    [int]$OverlapLifetimeDays = 90,
+
+{% endblock %}
+{% block body %}
+$ExpiringKeyIds = @(
+{% for kid in credential_ids %}
+    '{{ kid | ps_escape }}'
+{% endfor %}
+)
+
+$app = Get-MgApplication -ApplicationId $ApplicationObjectId
+Write-Host "Pre-flight credential inventory for Application '$($app.DisplayName)' ($ApplicationObjectId):"
+foreach ($keyId in $ExpiringKeyIds) {
+    $secret = $app.PasswordCredentials | Where-Object { $_.KeyId -eq $keyId }
+    $cert = $app.KeyCredentials | Where-Object { $_.KeyId -eq $keyId }
+    if ($secret) {
+        Write-Host "  Expiring Secret     : KeyId=$keyId EndDateTime=$($secret.EndDateTime)"
+    } elseif ($cert) {
+        Write-Host "  Expiring Certificate: KeyId=$keyId EndDateTime=$($cert.EndDateTime)"
+    } else {
+        Write-Warning "  KeyId '$keyId' not found on Application '$ApplicationObjectId' (may already be rotated)."
+    }
+}
+
+$endDate = (Get-Date).ToUniversalTime().AddDays($OverlapLifetimeDays)
+$passwordSpec = @{
+    DisplayName = "Rotated-Overlap-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd'))"
+    EndDateTime = $endDate
+}
+
+Write-Host 'Preferred migration: replace client secrets with a short-lived certificate or Workload Identity Federation.'
+if ($PSCmdlet.ShouldProcess("Application '$($app.DisplayName)' ($ApplicationObjectId)", "Stage short-lived overlap credential expiring $($endDate.ToString('yyyy-MM-dd'))")) {
+    $created = Add-MgApplicationPassword -ApplicationId $ApplicationObjectId -PasswordCredential $passwordSpec
+    Write-Host "Staged overlap credential KeyId=$($created.KeyId) expiring $($created.EndDateTime). Store value directly in Azure Key Vault (never log secret text)."
+}
+{% endblock %}

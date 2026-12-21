@@ -1,0 +1,30 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Delegation Depth     : {{ (evidence.get('delegation_depth', 0)) | ps_comment }}
+    Delegation Chain IDs : {{ (delegation_chain | join(' -> ')) | ps_comment }}
+    Terminal Principal ID: {{ (evidence.get('terminal_principal_id', '')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    Re-enable the agent service principal via Update-MgServicePrincipal -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -AccountEnabled:$true once single-hop delegation is verified.
+{% endblock %}
+{% block body %}
+$DelegationChain = @(
+{% for node_id in delegation_chain %}
+    '{{ node_id | ps_escape }}'
+{% endfor %}
+)
+$TerminalPrincipalId = '{{ (evidence.get('terminal_principal_id', '')) | ps_escape }}'
+
+Write-Host "Pre-flight multi-hop delegation chain ($($DelegationChain.Count) nodes): $($DelegationChain -join ' -> ')"
+Write-Host "Terminal execution principal: $TerminalPrincipalId"
+
+$agentSp = Get-MgServicePrincipal -ServicePrincipalId $SubjectId -ErrorAction SilentlyContinue
+if ($agentSp) {
+    Write-Host "Current agent state: DisplayName='$($agentSp.DisplayName)' AccountEnabled=$($agentSp.AccountEnabled)"
+    if ($PSCmdlet.ShouldProcess("Autonomous Agent '$SubjectName' ($SubjectId)", 'Disable pending delegation flattening')) {
+        Update-MgServicePrincipal -ServicePrincipalId $SubjectId -AccountEnabled:$false
+    }
+} else {
+    Write-Warning "Agent principal '$SubjectId' not found via Get-MgServicePrincipal; review Entra Agent ID blueprint configuration in portal."
+}
+{% endblock %}

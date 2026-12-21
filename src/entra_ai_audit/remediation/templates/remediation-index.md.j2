@@ -1,0 +1,22 @@
+# Remediation Script Index
+
+- **Tenant**: {{ report.tenant_display_name }} (`{{ report.tenant_id }}`)
+- **Primary Domain**: `{{ report.primary_domain }}`
+- **As-Of Date (UTC)**: `{{ as_of_iso }}`
+- **Generator Mode**: `{{ "DRY-RUN (-WhatIf default enforced)" if dry_run else "Standard (-WhatIf default still enforced unless -Execute is passed)" }}`
+- **Total Remediation Scripts**: {{ scripts | length }}
+
+## Safety Controls
+
+1. Every generated PowerShell 7 script declares `#Requires -Version 7.2` and `[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]`.
+2. Every script defaults to `$WhatIfPreference = $true` and performs zero tenant modifications unless an authorised administrator explicitly supplies `-Execute`.
+3. Every script validates `(Get-MgContext).TenantId -eq '{{ report.tenant_id }}'` and aborts immediately if connected to any other tenant.
+4. Authenticate with only the minimum Graph scopes required for the specific script you intend to run.
+
+## Remediation Manifest
+
+| # | Finding ID | Rule | Severity | Subject | Script | Minimum Graph Scopes | Impact Summary | Rollback Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+{% for item in scripts %}
+| {{ item.index }} | `{{ item.finding.finding_id }}` | `{{ item.finding.rule_id }}` (`{{ item.spec.remediation_id }}`) | `{{ item.finding.severity.value }}` | {{ item.finding.subject_name }} (`{{ item.finding.subject_id }}`) | [{{ item.filename }}](./{{ item.filename }}) | `{{ item.spec.required_scopes | join(', ') }}` | {{ item.spec.impact_summary }} | {{ item.spec.rollback_summary }} |
+{% endfor %}

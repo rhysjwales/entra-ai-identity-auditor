@@ -1,0 +1,37 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Privileged Permissions: {{ (matched_permissions | join(', ')) | ps_comment }}
+    Disabled Owner ID(s)  : {{ (disabled_owner_ids | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To revert ownership changes, run Remove-MgServicePrincipalOwnerByRef -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -DirectoryObjectId '<NewOwnerObjectId>'.
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Object ID (GUID) of the active human user to assign as accountable owner.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$NewOwnerObjectId,
+
+{% endblock %}
+{% block body %}
+$DisabledOwnerIds = @(
+{% for oid in disabled_owner_ids %}
+    '{{ oid | ps_escape }}'
+{% endfor %}
+)
+
+$existingOwners = @(Get-MgServicePrincipalOwner -ServicePrincipalId $SubjectId -All)
+Write-Host "Current owner count on '$SubjectName': $($existingOwners.Count)"
+
+$ownerBody = @{
+    '@odata.id' = "https://graph.microsoft.com/v1.0/directoryObjects/$NewOwnerObjectId"
+}
+if ($PSCmdlet.ShouldProcess("ServicePrincipal '$SubjectName' ($SubjectId)", "Assign active owner $NewOwnerObjectId")) {
+    New-MgServicePrincipalOwnerByRef -ServicePrincipalId $SubjectId -BodyParameter $ownerBody
+}
+
+foreach ($disabledId in $DisabledOwnerIds) {
+    if ($PSCmdlet.ShouldProcess("Disabled owner $disabledId on '$SubjectName' ($SubjectId)", 'Remove disabled owner')) {
+        Remove-MgServicePrincipalOwnerByRef -ServicePrincipalId $SubjectId -DirectoryObjectId $disabledId
+    }
+}
+{% endblock %}

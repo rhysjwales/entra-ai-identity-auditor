@@ -30,7 +30,7 @@ from .findings import (
     TenantRiskSummary,
 )
 from .permissions import AppRoleAssignment, OAuth2PermissionGrant, PermissionEdge
-from .reset_guard import ResetVerificationRecord
+from .reset_guard import ResetPolicyConfig, ResetTierPolicy, ResetVerificationRecord
 from .snapshot import TenantMetadata, TenantSnapshot
 
 __all__ = [
@@ -51,7 +51,9 @@ __all__ = [
     "OAuth2PermissionGrant",
     "PermissionEdge",
     "PrincipalType",
+    "ResetPolicyConfig",
     "ResetTier",
+    "ResetTierPolicy",
     "ResetVerificationRecord",
     "RiskCategory",
     "ServicePrincipal",

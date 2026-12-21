@@ -1,0 +1,78 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Long-Lived Key ID(s): {{ (credential_ids | join(', ')) | ps_comment }}
+    Max Lifetime (Days) : {{ (evidence.get('max_lifetime_days', 0)) | ps_comment }}
+    Max Age (Days)      : {{ (evidence.get('max_age_days', 0)) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    Two-phase cutover: run with -StageReplacement -Execute (or deploy a short-lived certificate or federated identity credential) FIRST, validate workload sign-ins, and ONLY THEN re-run with -ReplacementVerified -Execute to remove the old secret(s). Deleted client secrets cannot be recovered.
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Application registration Object ID (GUID), not the Service Principal Object ID.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$ApplicationObjectId,
+
+    [ValidateRange(1, 180)]
+    [int]$ReplacementLifetimeDays = 90,
+
+    [switch]$StageReplacement,
+
+    [switch]$ReplacementVerified,
+
+{% endblock %}
+{% block body %}
+$LongLivedKeyIds = @(
+{% for kid in credential_ids %}
+    '{{ kid | ps_escape }}'
+{% endfor %}
+)
+
+$nowUtc = (Get-Date).ToUniversalTime()
+$app = Get-MgApplication -ApplicationId $ApplicationObjectId
+$existingPasswords = @($app.PasswordCredentials)
+$existingKeys = @($app.KeyCredentials)
+$federatedCreds = @(Get-MgApplicationFederatedIdentityCredential -ApplicationId $ApplicationObjectId -All -ErrorAction SilentlyContinue)
+
+Write-Host "Application '$($app.DisplayName)' ($ApplicationObjectId) has $($existingPasswords.Count) password credential(s), $($existingKeys.Count) key credential(s), and $($federatedCreds.Count) federated credential(s)."
+
+if ($StageReplacement) {
+    $endDate = $nowUtc.AddDays($ReplacementLifetimeDays)
+    $passwordSpec = @{
+        DisplayName = "Rotated-ShortLived-$($nowUtc.ToString('yyyyMMdd'))"
+        EndDateTime = $endDate
+    }
+    Write-Host 'Preferred migration: replace client secrets with a short-lived certificate (Add-MgApplicationKey) or Workload Identity Federation.'
+    if ($PSCmdlet.ShouldProcess("Application '$($app.DisplayName)' ($ApplicationObjectId)", "Stage short-lived replacement credential expiring $($endDate.ToString('yyyy-MM-dd'))")) {
+        $created = Add-MgApplicationPassword -ApplicationId $ApplicationObjectId -PasswordCredential $passwordSpec
+        Write-Host "Staged short-lived replacement KeyId=$($created.KeyId) expiring $($created.EndDateTime). Store the value in Azure Key Vault (never log secret text), validate workload authentication, then re-run with -ReplacementVerified -Execute to remove old secret(s)."
+    }
+    return
+}
+
+if (-not $ReplacementVerified) {
+    Write-Warning 'Old long-lived secret(s) will NOT be removed until a replacement credential is staged and validated. Re-run with -StageReplacement -Execute to stage a short-lived overlap secret (or deploy a certificate/federated credential), validate the workload, then re-run with -ReplacementVerified -Execute.'
+    return
+}
+
+$activeReplacementPasswords = @($existingPasswords | Where-Object { ($LongLivedKeyIds -notcontains $_.KeyId) -and ($_.EndDateTime -gt $nowUtc) })
+$activeReplacementKeys = @($existingKeys | Where-Object { ($LongLivedKeyIds -notcontains $_.KeyId) -and ($_.EndDateTime -gt $nowUtc) })
+$replacementCount = $activeReplacementPasswords.Count + $activeReplacementKeys.Count + $federatedCreds.Count
+
+if ($replacementCount -lt 1) {
+    throw "Safety guardrail refused removal: no active replacement credential (unexpired non-targeted secret, certificate, or federated identity credential) was detected on Application '$ApplicationObjectId'. Stage and validate a replacement first (e.g. re-run with -StageReplacement -Execute)."
+}
+
+Write-Host "Verified $replacementCount active replacement credential(s) present on Application '$($app.DisplayName)' before removing old secret(s)."
+
+foreach ($keyId in $LongLivedKeyIds) {
+    $secret = $existingPasswords | Where-Object { $_.KeyId -eq $keyId }
+    if ($secret) {
+        Write-Host "Pre-flight long-lived secret: KeyId=$keyId EndDateTime=$($secret.EndDateTime)"
+        if ($PSCmdlet.ShouldProcess("Long-lived client secret $keyId on Application $ApplicationObjectId", 'Remove-MgApplicationPassword')) {
+            Remove-MgApplicationPassword -ApplicationId $ApplicationObjectId -KeyId $keyId
+        }
+    } else {
+        Write-Host "KeyId '$keyId' is a certificate or already rotated; replace via Add-MgApplicationKey and Update-MgApplication."
+    }
+}
+{% endblock %}

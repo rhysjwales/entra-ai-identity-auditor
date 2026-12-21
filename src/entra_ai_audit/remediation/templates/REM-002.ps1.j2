@@ -1,0 +1,27 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Grant ID(s): {{ (grant_ids | join(', ')) | ps_comment }}
+    Matched Sensitive Scopes: {{ (matched_scopes | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To restore least-privilege delegated access, run New-MgOauth2PermissionGrant with ConsentType 'Principal', ClientId '{{ finding.subject_id | ps_escape }}', ResourceId '{{ (evidence.get('resource_id', '')) | ps_escape }}', and minimal approved scopes only.
+{% endblock %}
+{% block body %}
+$GrantIds = @(
+{% for gid in grant_ids %}
+    '{{ gid | ps_escape }}'
+{% endfor %}
+)
+
+foreach ($grantId in $GrantIds) {
+    $existing = Get-MgOauth2PermissionGrant -OAuth2PermissionGrantId $grantId -ErrorAction SilentlyContinue
+    if (-not $existing) {
+        Write-Warning "OAuth2PermissionGrant '$grantId' was not found (already revoked or changed)."
+        continue
+    }
+    Write-Host "Pre-flight grant state: Id=$($existing.Id) ClientId=$($existing.ClientId) ConsentType=$($existing.ConsentType) Scope='$($existing.Scope)'"
+    if ($PSCmdlet.ShouldProcess("OAuth2PermissionGrant $grantId ($($existing.Scope))", 'Revoke AllPrincipals delegated grant')) {
+        Remove-MgOauth2PermissionGrant -OAuth2PermissionGrantId $grantId
+    }
+}
+{% endblock %}

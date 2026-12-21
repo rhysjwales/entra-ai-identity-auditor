@@ -1,0 +1,49 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Expired Key ID(s)  : {{ (credential_ids | join(', ')) | ps_comment }}
+    Earliest Expiry UTC: {{ (evidence.get('earliest_expiry_utc', '')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    Expired credentials have already ceased working and cannot be restored. Record the removed KeyId values in your change ticket.
+{% endblock %}
+{% block extra_params %}
+    [Parameter(Mandatory = $true, HelpMessage = 'Entra Application registration Object ID (GUID), not the Service Principal Object ID.')]
+    [ValidateNotNullOrEmpty()]
+    [string]$ApplicationObjectId,
+
+{% endblock %}
+{% block body %}
+$ExpiredKeyIds = @(
+{% for kid in credential_ids %}
+    '{{ kid | ps_escape }}'
+{% endfor %}
+)
+
+$app = Get-MgApplication -ApplicationId $ApplicationObjectId
+$currentPasswords = @($app.PasswordCredentials)
+$currentKeyCredentials = @($app.KeyCredentials)
+Write-Host "Inspecting expired credentials on Application '$($app.DisplayName)' ($ApplicationObjectId)."
+
+foreach ($keyId in $ExpiredKeyIds) {
+    $secret = $currentPasswords | Where-Object { $_.KeyId -eq $keyId }
+    if ($secret) {
+        Write-Host "Pre-flight expired secret: KeyId=$keyId EndDateTime=$($secret.EndDateTime)"
+        if ($PSCmdlet.ShouldProcess("Expired client secret $keyId on Application $ApplicationObjectId", 'Remove-MgApplicationPassword')) {
+            Remove-MgApplicationPassword -ApplicationId $ApplicationObjectId -KeyId $keyId
+        }
+        continue
+    }
+
+    $cert = $currentKeyCredentials | Where-Object { $_.KeyId -eq $keyId }
+    if ($cert) {
+        Write-Host "Pre-flight expired certificate: KeyId=$keyId EndDateTime=$($cert.EndDateTime)"
+        $remainingKeys = @($currentKeyCredentials | Where-Object { $_.KeyId -ne $keyId })
+        if ($PSCmdlet.ShouldProcess("Expired certificate $keyId on Application $ApplicationObjectId", 'Update-MgApplication (purge expired keyCredential)')) {
+            Update-MgApplication -ApplicationId $ApplicationObjectId -KeyCredentials $remainingKeys
+            $currentKeyCredentials = $remainingKeys
+        }
+    } else {
+        Write-Warning "Expired KeyId '$keyId' was not found on Application '$ApplicationObjectId' (already purged)."
+    }
+}
+{% endblock %}

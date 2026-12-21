@@ -1,0 +1,27 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Sign-In Audience    : {{ (evidence.get('sign_in_audience', '')) | ps_comment }}
+    App Owner Org ID    : {{ (evidence.get('app_owner_organization_id') or 'Unknown') | ps_comment }}
+    Sensitive Permissions: {{ (matched_permissions | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To permit authorised users after enforcing assignment, assign a security group via New-MgServicePrincipalAppRoleAssignedTo, or revert AppRoleAssignmentRequired:$false only under formal risk acceptance.
+{% endblock %}
+{% block body %}
+$sp = Get-MgServicePrincipal -ServicePrincipalId $SubjectId
+Write-Host "Pre-flight SP state: DisplayName='$($sp.DisplayName)' AppRoleAssignmentRequired=$($sp.AppRoleAssignmentRequired)"
+
+if ($PSCmdlet.ShouldProcess("Multi-tenant unverified SP '$SubjectName' ($SubjectId)", 'Enforce AppRoleAssignmentRequired = $true')) {
+    Update-MgServicePrincipal -ServicePrincipalId $SubjectId -AppRoleAssignmentRequired:$true
+}
+
+$grants = @(Get-MgOauth2PermissionGrant -Filter "clientId eq '$SubjectId'" -All)
+foreach ($grant in $grants) {
+    if ($grant.ConsentType -eq 'AllPrincipals') {
+        Write-Host "Found tenant-wide grant Id=$($grant.Id) Scope='$($grant.Scope)'"
+        if ($PSCmdlet.ShouldProcess("AllPrincipals grant $($grant.Id) on '$SubjectName'", 'Remove-MgOauth2PermissionGrant')) {
+            Remove-MgOauth2PermissionGrant -OAuth2PermissionGrantId $grant.Id
+        }
+    }
+}
+{% endblock %}

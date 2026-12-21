@@ -1,0 +1,48 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Attack Path: {{ (finding.attack_path | join(' -> ')) | ps_comment }}
+    Reached Tier 0 Permissions: {{ (reached_permissions | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_impact %}
+    Bridge principals in chain: {{ (bridge_principal_ids | join(', ')) | ps_comment }}.
+    Review agent blueprint delegation links and remove excessive Tier 0 roles on bridge principals before decoupling.
+{% endblock %}
+{% block extra_rollback %}
+    Record all removed appRoleId and resourceId values from pre-flight output to restore via New-MgServicePrincipalAppRoleAssignment if emergency rollback is required.
+{% endblock %}
+{% block body %}
+$BridgePrincipalIds = @(
+{% for pid in bridge_principal_ids %}
+    '{{ pid | ps_escape }}'
+{% endfor %}
+)
+$ReachedPermissions = @(
+{% for perm in reached_permissions %}
+    '{{ perm | ps_escape }}'
+{% endfor %}
+)
+
+Write-Host "Inspecting agent principal '$SubjectName' ($SubjectId) and $($BridgePrincipalIds.Count) bridge principal(s)."
+$agentSp = Get-MgServicePrincipal -ServicePrincipalId $SubjectId -ErrorAction SilentlyContinue
+if ($agentSp) {
+    Write-Host "Agent SP state: DisplayName='$($agentSp.DisplayName)' AccountEnabled=$($agentSp.AccountEnabled)"
+}
+
+foreach ($bridgeId in $BridgePrincipalIds) {
+    $bridgeSp = Get-MgServicePrincipal -ServicePrincipalId $bridgeId -ErrorAction SilentlyContinue
+    if (-not $bridgeSp) {
+        Write-Warning "Bridge principal '$bridgeId' was not found as a ServicePrincipal; inspect Entra Agent ID blueprint configuration manually."
+        continue
+    }
+    Write-Host "Bridge SP: '$($bridgeSp.DisplayName)' ($bridgeId)"
+    $assignments = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $bridgeId -All
+    foreach ($assignment in $assignments) {
+        Write-Host "  Found AppRoleAssignment Id=$($assignment.Id) AppRoleId=$($assignment.AppRoleId) ResourceId=$($assignment.ResourceId)"
+    }
+}
+
+Write-Host "Action required for Entra Agent ID blueprint decoupling: remove parent delegation link from '$SubjectName' ($SubjectId) or narrow bridge Tier 0 permissions ($($ReachedPermissions -join ', '))."
+if ($agentSp -and $PSCmdlet.ShouldProcess("Agent principal '$SubjectName' ($SubjectId)", 'Disable agent pending delegation decoupling')) {
+    Update-MgServicePrincipal -ServicePrincipalId $SubjectId -AccountEnabled:$false
+}
+{% endblock %}

@@ -1,4 +1,4 @@
-"""Offline snapshot ingestion utilities."""
+"""Offline snapshot ingestion and deterministic export utilities."""
 
 from .loader import (
     SnapshotLoadError,
@@ -6,10 +6,12 @@ from .loader import (
     load_snapshot,
     resolve_demo_fixture_dir,
 )
+from .snapshot_writer import write_snapshot
 
 __all__ = [
     "SnapshotLoadError",
     "load_demo_snapshot",
     "load_snapshot",
     "resolve_demo_fixture_dir",
+    "write_snapshot",
 ]

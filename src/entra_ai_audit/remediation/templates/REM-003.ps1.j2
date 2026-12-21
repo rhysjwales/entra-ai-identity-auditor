@@ -1,0 +1,29 @@
+{% extends "_base.ps1.j2" %}
+{% block extra_description %}
+    Tier 0 Roles: {{ (tier0_roles | join(', ')) | ps_comment }}
+    Assignment ID(s): {{ (assignment_ids | join(', ')) | ps_comment }}
+{% endblock %}
+{% block extra_rollback %}
+    To restore an assignment after business sign-off, run New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId '{{ finding.subject_id | ps_escape }}' -PrincipalId '{{ finding.subject_id | ps_escape }}' -ResourceId '{{ (evidence.get('resource_id', '')) | ps_escape }}' -AppRoleId '<recorded-app-role-id>'.
+{% endblock %}
+{% block body %}
+$AssignmentIds = @(
+{% for aid in assignment_ids %}
+    '{{ aid | ps_escape }}'
+{% endfor %}
+)
+$Tier0Roles = '{{ (tier0_roles | join(', ')) | ps_escape }}'
+
+$currentAssignments = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SubjectId -All
+foreach ($assignmentId in $AssignmentIds) {
+    $match = $currentAssignments | Where-Object { $_.Id -eq $assignmentId }
+    if (-not $match) {
+        Write-Warning "AppRoleAssignment '$assignmentId' not found on '$SubjectId' (may already be removed)."
+        continue
+    }
+    Write-Host "Pre-flight assignment: Id=$($match.Id) AppRoleId=$($match.AppRoleId) ResourceId=$($match.ResourceId) Roles='$Tier0Roles'"
+    if ($PSCmdlet.ShouldProcess("AppRoleAssignment $assignmentId ($Tier0Roles)", "Remove from $SubjectName ($SubjectId)")) {
+        Remove-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $SubjectId -AppRoleAssignmentId $assignmentId
+    }
+}
+{% endblock %}
