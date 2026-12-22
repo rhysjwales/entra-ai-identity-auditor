@@ -3,6 +3,7 @@
 An offline-first, deterministic Microsoft Entra ID security auditor with **v2.0 modular hygiene packs** covering AI agents and non-human identities (`nhi`), AD and Entra security groups (`groups`), Privileged Identity Management (`pim`), and Conditional Access and authentication hygiene (`ca`). Includes a Stage 2 deepfake-resistant Helpdesk Reset Guard with a SHA-256 hash-chained ledger, a Stage 3 dry-run PowerShell 7 remediation script generator, and optional strictly read-only Microsoft Graph ingestion.
 
 - **Portfolio & Author**: [https://rhysj.wales](https://rhysj.wales) | [https://github.com/rhysjwales](https://github.com/rhysjwales)
+- **Live showcase**: [https://rhysj.wales/tools/entra-auditor/](https://rhysj.wales/tools/entra-auditor/)
 - **Licence**: MIT (Copyright 2026 Rhys Jones)
 - **Runtime**: Python 3.12+ (with generated PowerShell 7.2+ / `Microsoft.Graph` remediation scripts)
 
@@ -206,9 +207,11 @@ All 22 rule mappings live in `src/entra_ai_audit/mappings.py` and align with pub
 2. **NIST NCCoE "Software and AI Agent Identity and Authorization"** (Concept Paper February 2026, Summary of Comments September 2026, [nccoe.nist.gov](https://www.nccoe.nist.gov)): Maps findings strictly to the four thematic capability areas citing `NIST NCCoE AI Agent Identity Concept Paper (Feb 2026)` without numbered practice-guide control IDs.
 3. **UK Cyber Essentials** (NCSC Requirements for IT Infrastructure v3.3 and IASME Danzell question set, effective 27 April 2026, [ncsc.gov.uk](https://www.ncsc.gov.uk)): Maps NHI, group, PIM, and Conditional Access controls (including `CA-002` phishing-resistant MFA for privileged accounts) to the five published technical controls, primarily `User access control` and `Secure configuration`.
 
-## Live Demo Site (GitHub Pages)
+## Live Demo Showcase
 
-The repository includes a static, zero-upload GitHub Pages demo showcase generator (`scripts/build_demo_site.py`) that runs the real audit, diff, remediation, and reset-guard engines against the bundled synthetic `Severn Valley Logistics Ltd` fixtures. Every generated HTML page enforces a strict Content Security Policy with zero JavaScript and zero external assets.
+The live showcase is published at [https://rhysj.wales/tools/entra-auditor/](https://rhysj.wales/tools/entra-auditor/). It runs in the browser against synthetic sample data and includes the v2.0 offline artefacts for the same `Severn Valley Logistics Ltd` tenant.
+
+The repository also includes a static, zero-upload demo showcase generator (`scripts/build_demo_site.py`) that runs the real audit, diff, remediation, and reset-guard engines against the bundled synthetic fixtures. Every generated HTML page enforces a strict Content Security Policy with zero JavaScript and zero external assets.
 
 Build and preview `site/` locally:
 
@@ -218,7 +221,7 @@ python scripts/build_demo_site.py --out site
 python -m http.server --directory site 8000
 ```
 
-Then open `http://localhost:8000` in your browser. The generated `site/` directory is ignored by Git and rebuilt automatically on pushes to `main` via `.github/workflows/pages.yml`.
+Then open `http://localhost:8000` in your browser. The generated `site/` directory is ignored by Git.
 
 ## Documentation
 
